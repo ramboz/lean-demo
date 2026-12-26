@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 tests: acceptance/test_001_01.py
 ---
 
@@ -15,3 +15,8 @@ In a link, `%20` stands for a space. mdlinks takes it literally and reports a fi
 3. A name is decoded once: `100%2525.md` is the file `100%25.md`, not `100%.md`.
 4. `%23` is a `#` in the name of the file, not the start of a heading: `c%23.md` is the file `c#.md`. With only a file `c` there, it is broken.
 5. A link to a file that isn't there is still reported as `no such file`, with exit code 1: `[n](no%20notes.md)` without a file `no notes.md`.
+
+## Notes
+
+`check_link` decodes only the part before `#`, after splitting. Problems still show the link as written (ADR-0003), so code that changes a link
+or reads its heading has the encoded text.

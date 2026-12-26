@@ -62,3 +62,37 @@ def test_a_closed_folder_is_unknown(tmp_path, lines):
         assert lines(tmp_path) == ["a.md:1: closed/x.md: unknown: Permission denied", "closed: unknown: Permission denied"]
     finally:
         (tmp_path / "closed").chmod(0o700)
+
+
+def test_percent_stands_for_a_character_in_names_folders_and_images(tmp_path, lines):
+    (tmp_path / "old files").mkdir()
+    write(tmp_path / "old files", a="")
+    write(tmp_path, **{"my notes": "", "café": ""})
+    (tmp_path / "my picture.png").write_bytes(b"")
+    write(tmp_path, index="[n](my%20notes.md) [s](<my notes.md>) [c](caf%C3%A9.md) [a](old%20files/a.md) ![p](my%20picture.png)")
+    assert lines(tmp_path) == []
+
+
+def test_a_name_is_decoded_once(tmp_path, lines):
+    write(tmp_path, **{"100%25": "", "index": "[p](100%2525.md)"})
+    assert lines(tmp_path) == []
+    (tmp_path / "100%25.md").rename(tmp_path / "100%.md")
+    assert lines(tmp_path) == ["index.md:1: 100%2525.md: no such file"]
+
+
+def test_an_encoded_hash_is_part_of_the_name(tmp_path, lines):
+    (tmp_path / "c").write_text("")
+    write(tmp_path, index="[c](c%23.md)")
+    assert lines(tmp_path) == ["index.md:1: c%23.md: no such file"]
+    write(tmp_path, **{"c#": ""})
+    assert lines(tmp_path) == []
+
+
+def test_a_missing_encoded_name_is_shown_as_written(tmp_path, lines):
+    write(tmp_path, index="[n](no%20notes.md)")
+    assert lines(tmp_path) == ["index.md:1: no%20notes.md: no such file"]
+
+
+def test_no_file_has_a_zero_byte_in_its_name(tmp_path, lines):
+    write(tmp_path, index="[n](a%00.md)")
+    assert lines(tmp_path) == ["index.md:1: a%00.md: no such file"]

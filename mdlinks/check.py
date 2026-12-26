@@ -6,6 +6,7 @@ import re
 from collections.abc import Iterator
 from pathlib import Path
 from typing import NamedTuple, Optional
+from urllib.parse import unquote
 
 from .links import find
 
@@ -58,13 +59,13 @@ def check_link(folder: Path, path: str, line: int, link: str) -> Optional[Proble
     """What is wrong with one link in the file `path`, or None."""
     if SCHEME.match(link):
         return None
-    target = link.partition("#")[0]
+    target = unquote(link.partition("#")[0])  # after the split: %23 is a # in the name
     if not target:
         return None
     start = folder if target.startswith("/") else (folder / path).parent
     try:
         os.stat(start / target.lstrip("/"))
-    except (FileNotFoundError, NotADirectoryError):
+    except (FileNotFoundError, NotADirectoryError, ValueError):  # ValueError: %00, which no name can hold
         return Problem(path, line, link, "no such file")
     except OSError as e:
         return Problem(path, line, link, e.strerror, unknown=True)
