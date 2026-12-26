@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 tests: acceptance/test_002_02.py
 needs: 002-01
 ---
@@ -20,3 +20,10 @@ The rest of what gives an anchor on GitHub. Without it, right links are reported
    on purpose, and none of its lines gives an anchor: with the lines `One`, `Two` and `---`, `#two` and `#one-two` are both broken.
 4. A block at the very top of the file between two lines `---` holds settings, not text: with `title: Guide` in it, `#title-guide` is broken.
 5. `<a id="old-name"></a>` and `<a name="old-name">` give the anchor `old-name`, in the letter case that is written there. In code they give none.
+
+## Notes
+
+- `anchors()` still returns a set. `headings()` in `mdlinks/links.py` gives the headings in their order.
+- As criterion 3 says, a line under an HTML comment or an `<a>` line makes no underlined heading, though GitHub makes one there.
+- Indented blocks of code are only looked for when reading anchors by hand, and roughly inside lists. `find()` still reads links in them, and in a block of
+  settings.
