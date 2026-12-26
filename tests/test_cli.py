@@ -58,3 +58,9 @@ def test_json_is_plain_ascii(tmp_path, capsys):
     assert main(["--json", str(tmp_path)]) == 1
     out = capsys.readouterr().out
     assert out.isascii() and json.loads(out)[0]["link"] == "café.md"
+
+
+def test_quiet(tmp_path, capsys):
+    (tmp_path / "a.md").write_text("[b](b.md)")
+    assert main(["--quiet", str(tmp_path)]) == 1
+    assert capsys.readouterr() == ("", "")

@@ -39,6 +39,8 @@ $ python3 -m mdlinks --json docs
 `line` is a number, the others are texts. What could not be checked is in the array too, with a `problem` that starts with `unknown: `. If it is about
 a whole file or folder, `line` and `link` are `null`. Letters outside ASCII are written as `\u` escapes, which any JSON reader turns back.
 
+With `--quiet` nothing is printed, and only the exit code says how it went.
+
 ## Exit codes
 
 | Code | Meaning |
