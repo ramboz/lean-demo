@@ -1,11 +1,13 @@
 """Following the links of all Markdown files in a folder."""
 from __future__ import annotations
 
+import errno
 import os
 import re
 from collections.abc import Iterator
 from pathlib import Path
 from typing import NamedTuple, Optional
+from urllib.parse import unquote
 
 from .links import find
 
@@ -58,17 +60,21 @@ def check_link(folder: Path, path: str, line: int, link: str) -> Optional[Proble
     """What is wrong with one link in the file `path`, or None."""
     if SCHEME.match(link):
         return None
-    target = link.partition("#")[0]
+    # Decoded after the split, so that %23 is part of the name. Bytes that aren't UTF-8 stay as they are.
+    target = unquote(link.partition("#")[0], errors="surrogateescape")
     if not target:
         return None
     start = folder if target.startswith("/") else (folder / path).parent
     try:
         os.stat(start / target.lstrip("/"))
-    except (FileNotFoundError, NotADirectoryError):
-        return Problem(path, line, link, "no such file")
+    except (FileNotFoundError, NotADirectoryError, ValueError):  # ValueError: no name can hold %00
+        pass
     except OSError as e:
-        return Problem(path, line, link, e.strerror, unknown=True)
-    return None
+        if e.errno != errno.EILSEQ:  # macOS has no file with a name that isn't UTF-8
+            return Problem(path, line, link, e.strerror, unknown=True)
+    else:
+        return None
+    return Problem(path, line, link, "no such file")
 
 
 def check_file(folder: Path, path: str) -> Iterator[Problem]:
