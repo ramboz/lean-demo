@@ -4,14 +4,15 @@ from __future__ import annotations
 import errno
 import functools
 import os
+import posixpath
 import re
 import stat
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import NamedTuple, Optional
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
-from .links import anchors, find
+from .links import anchors, find, replace
 
 SUFFIXES = (".md", ".markdown")
 SCHEME = re.compile(r"[a-z][a-z0-9+.-]+:|//", re.I)
@@ -117,3 +118,33 @@ def check(folder: Path) -> tuple[int, list[Problem]]:
     for path in files:
         problems += check_file(folder, path, anchors_of)
     return len(files), sorted(problems, key=lambda p: p.path)
+
+
+def fix(folder: Path) -> list[Problem]:
+    """Correct each link to a file that has moved, if just one file has its name. Returns what was changed."""
+    by_name: dict[str, list[str]] = {}
+    for here, folders, names in os.walk(folder):
+        folders[:] = [f for f in folders if not f.startswith(".") and f != "node_modules"]
+        for name in names:
+            by_name.setdefault(name, []).append(Path(here, name).relative_to(folder).as_posix())
+    changes = []
+    anchors_of = functools.lru_cache(maxsize=None)(anchors_in)
+    for path in markdown_files(folder)[0]:
+        def new(line: int, link: str, path: str = path) -> Optional[str]:
+            problem = check_link(folder, path, line, link, anchors_of)
+            name, mark, fragment = link.partition("#")
+            found = by_name.get(posixpath.basename(unquote(name)), [])
+            if not problem or problem.text != "no such file" or len(found) != 1:
+                return None
+            other = quote(posixpath.relpath(found[0], posixpath.dirname(path) or ".")) + mark + fragment
+            changes.append(Problem(path, line, link, f"now {other}"))
+            return other
+
+        try:
+            old = (folder / path).read_bytes().decode("utf-8")
+        except (OSError, UnicodeDecodeError):  # the check reports it as unknown
+            continue
+        text = replace(old, new)
+        if text != old:
+            (folder / path).write_bytes(text.encode("utf-8"))
+    return changes

@@ -4,7 +4,8 @@ from __future__ import annotations
 import html
 import re
 import unicodedata
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from typing import Optional
 
 FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
 # The markers of the list items that start on a line, such as `- ` or `1. - `.
@@ -53,6 +54,22 @@ def find(text: str) -> Iterator[tuple[int, str]]:
         shown = CODE.sub(lambda m: " " * len(m[0]), line)
         for link in INLINE.finditer(shown):
             yield number, link[1] if link[1] is not None else link[2]
+
+
+def replace(text: str, new: Callable[[int, str], Optional[str]]) -> str:
+    """The text with other links in it. `new` gets the number of a line and a link, and returns None to keep it."""
+    lines = text.split("\n")
+    for number, line in without_fences(text):
+        shown = CODE.sub(lambda m: " " * len(m[0]), line)
+        parts, end = [], 0
+        for link in INLINE.finditer(shown):
+            group = 1 if link[1] is not None else 2
+            other = new(number, link[group])
+            if other is not None:
+                parts += [line[end:link.start(group)], other]
+                end = link.end(group)
+        lines[number - 1] = "".join(parts) + line[end:]
+    return "\n".join(lines)
 
 
 def anchor(heading: str, labels: set[str]) -> str:

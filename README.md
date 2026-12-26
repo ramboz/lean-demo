@@ -26,6 +26,16 @@ It needs Python 3.9 or newer and nothing else. To have a `mdlinks` command, run 
   letters, digits, `-` and `_`, and a `-` for each space. `## What's new?` has the anchor `whats-new`. Underlined headings, the numbers of repeated
   headings and anchors written in HTML are not known yet.
 
+## Files that have moved
+
+With `--fix`, a link to a file that isn't there is changed to point to the one file of that name in the folder. Each change is printed. If there is no
+such file, or more than one, the link stays and is reported.
+
+```
+$ python3 -m mdlinks --fix docs
+index.md:3: setup.md: now guide/setup.md
+```
+
 ## JSON
 
 With `--json`, the results are printed as one JSON array, in the same order as the lines, and `[]` if there is nothing to report. The exit codes are
