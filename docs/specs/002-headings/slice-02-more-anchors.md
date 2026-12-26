@@ -25,5 +25,7 @@ The rest of what gives an anchor on GitHub. Without it, right links are reported
 
 - `anchors()` still returns a set. `headings()` in `mdlinks/links.py` gives the headings in their order.
 - As criterion 3 says, a line under an HTML comment or an `<a>` line makes no underlined heading, though GitHub makes one there.
-- Indented blocks of code are only looked for when reading anchors by hand, and roughly inside lists. `find()` still reads links in them, and in a block of
-  settings.
+- Indented blocks of code, and code in block quotes, are only looked for when reading anchors by hand, and roughly inside lists. `find()` still reads links
+  in indented blocks, in fences in block quotes and in a block of settings.
+- Headings in block quotes still give no anchor.
+- Nobody has reviewed the correction of the two refused points here. It is left to servo.

@@ -19,6 +19,9 @@ UNDERLINE = re.compile(r" {0,3}(?:=+|-+)[ \t]*$")
 # What can't be the text of an underlined heading: a list, a quote, a `#` heading, a rule, a definition or code.
 NO_TEXT = re.compile(
     r" {0,3}(?:(?:[-+*]|\d{1,9}[.)])(?:\s|$)|>|#{1,6}(?:\s|$)|([-_*])(?:[ \t]*\1){2,}[ \t]*$|\[[^\[\]]+\]:)|\s*$| {4}| {0,3}\t")
+# A line that draws a rule across the page, and the start of a line in a block quote.
+RULE = re.compile(r" {0,3}([-_*])(?:[ \t]*\1){2,}[ \t]*$")
+QUOTE = re.compile(r"( *)> ?")
 # An attribute of an HTML tag: its name, and its value in one of three ways of writing it.
 ATTRIBUTE = re.compile(r"""\s+([^\s"'=<>`/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?""")
 # A tag, and what comes before it and can hide one: a comment, an escaped character and code, which ends with its paragraph.
@@ -122,16 +125,25 @@ def headings(lines: list[tuple[int, str]]) -> Iterator[str]:
         free = bool(mark or underline or not line.strip())
 
 
-def prose(lines: list[tuple[int, str]]) -> str:
-    """The lines without indented blocks of code, with an empty line wherever a paragraph can't go on."""
+def prose(source: list[str], depth: int = 0) -> tuple[list[str], bool]:
+    """The lines without blocks of code, also those in block quotes, with an empty line wherever a paragraph can't go on.
+
+    Also tells whether an indented block of code may follow the last line.
+    """
+    lines = list(without_fences("\n".join(source)))
     kept: list[str] = []
     column = 0  # where the text of the last list item starts, or 0
     free = True  # whether an indented block of code may start on this line
-    last = 0
-    for number, line in lines:
+    last = index = 0
+    while index < len(lines):
+        number, line = lines[index]
+        index += 1
         if number != last + 1:
             kept.append("")
             free = True
+            opener = source[last].expandtabs(4)  # of the fence that stood here
+            if not ITEM.match(opener) and len(opener) - len(opener.lstrip(" ")) < column:
+                column = 0  # the fence ended the list
         last = number
         wide = line.expandtabs(4)
         indent = len(wide) - len(wide.lstrip(" "))
@@ -141,15 +153,38 @@ def prose(lines: list[tuple[int, str]]) -> str:
             continue
         if free and indent >= column + 4:
             continue
-        item = ITEM.match(wide)
+        rule = RULE.match(wide[column if indent >= column else 0:])
+        item = None if rule else ITEM.match(wide)
+        start = item.end() if item else indent
+        base = column if start >= column else 0  # where the list item starts that this line is in, or 0
         if item:
             column = item.end()
-        elif free:
+        if wide[start:start + 1] == ">" and start - base <= 3 and depth < 50:  # deeper quotes are read as text
+            if not item:
+                column = base
+            quoted = [wide[start + 1:].removeprefix(" ")]
+            while index < len(lines) and lines[index][0] == last + 1:
+                below = lines[index][1].expandtabs(4)
+                mark = QUOTE.match(below)
+                if not (mark and base <= len(mark[1]) <= base + 3):
+                    break
+                quoted.append(below[mark.end():])
+                last += 1
+                index += 1
+            inner, free = prose(quoted, depth + 1)
+            # Without an empty line after it, a paragraph in the quote goes on.
+            kept += ["", *inner, ""] if free else ["", *inner]
+            continue
+        if not item and free:
             column = min(column, indent)
-        heading = HEADING.match(line)
-        free = bool(heading)
+        heading = HEADING.match(wide[base:])
+        # A line of `=` or `-` ends a paragraph only if it is in the same list item.
+        underline = not free and indent >= column and UNDERLINE.match(wide[column:])
+        if (heading or rule) and not item:
+            column = base
+        free = bool(heading or rule or underline)
         kept += ["", line, ""] if heading else [line]
-    return "\n".join(kept)
+    return kept, free or last != len(source)
 
 
 def anchors_by_hand(text: str) -> Iterator[str]:
@@ -173,4 +208,4 @@ def anchors(text: str) -> set[str]:
             numbers[first] = numbers.get(first, 0) + 1
             unique = f"{first}-{numbers[first]}"
         found.add(unique)
-    return found | set(anchors_by_hand(prose(lines)))
+    return found | set(anchors_by_hand("\n".join(prose(without_settings(text).split("\n"))[0])))

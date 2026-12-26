@@ -160,3 +160,41 @@ def test_settings_at_the_top(text, expected):
 ])
 def test_anchors_by_hand(text, expected):
     assert anchors(text) == expected
+
+
+@pytest.mark.parametrize("text", [
+    # A block that ends a list without an empty line before it.
+    '- item\n## Example\n\n    <a id="no"></a>\n',
+    '- item\n~~~\n~~~\n\n    <a id="no"></a>\n',
+    '- item\n***\n\n    <a id="no"></a>\n',
+    '- item\n> quote\n\n    <a id="no"></a>\n',
+    # Code right after a rule or an underlined heading.
+    'Title\n===\n    <a id="no"></a>\n',
+    '***\n    <a id="no"></a>\n',
+    # Code in a block quote.
+    '> ~~~\n> <a id="no"></a>\n> ~~~\n',
+    '> ```\n> <a id="no"></a>\n',
+    '>     <a id="no"></a>\n',
+    '> > ~~~\n> > <a id="no"></a>\n',
+    '- > ~~~\n  > <a id="no"></a>\n',
+    '- item\n\n  > ~~~\n  > <a id="no"></a>\n',
+    '> ~~~\n> ~~~\n    <a id="no"></a>\n',
+])
+def test_no_anchor_from_code_after_blocks_or_in_quotes(text):
+    assert "no" not in anchors(text)
+
+
+@pytest.mark.parametrize("text", [
+    '> <a id="yes"></a>\n',
+    '> ~~~\n> code\n> ~~~\n> <a id="yes"></a>\n',
+    '> ~~~\n<a id="yes"></a>\n',
+    '> quote\n    <a id="yes"></a>\n',
+    '- item\n  ## Sub\n\n    <a id="yes"></a>\n',
+    '- item\n===\n\n    <a id="yes"></a>\n',
+])
+def test_anchor_next_to_quotes_and_in_lists(text):
+    assert "yes" in anchors(text)
+
+
+def test_quotes_nested_very_deeply():
+    assert anchors(">" * 5000 + ' text\n\n<a id="yes"></a>\n') == {"yes"}
