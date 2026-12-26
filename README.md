@@ -16,6 +16,9 @@ It needs Python 3.9 or newer and nothing else. To have a `mdlinks` command, run 
 - It reads every `.md` and `.markdown` file in the folder and the folders below it. Folders whose name starts with a dot, and `node_modules`,
   are left out.
 - It looks at links and images, `[text](file.md)` and `![text](picture.png)`. What stands in code isn't a link.
+- The target may stand elsewhere in the file: `[text][name]` or `[name][]`, with a line `[name]: file.md`. The target of such a line is checked,
+  used or not. It may be in `<…>` and have a title. A name that is used without such a line is reported as `[name]: no such reference`. Letter case
+  and the amount of space in a name don't matter. `[name]` alone is ordinary text, and footnotes such as `[^1]` are left alone.
 - A link is followed from the file it stands in. One that starts with `/` is followed from the folder you gave.
 - `%` and two hex digits in a link stand for a character, as on GitHub: `my%20notes.md` is the file `my notes.md`.
 - Links with a scheme, such as `https://…` and `mailto:…`, are not looked at. mdlinks never uses the network.

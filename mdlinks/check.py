@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import NamedTuple, Optional
 from urllib.parse import unquote
 
-from .links import anchors, find
+from .links import anchors, references, targets
 
 SUFFIXES = (".md", ".markdown")
 SCHEME = re.compile(r"[a-z][a-z0-9+.-]+:|//", re.I)
@@ -100,10 +100,14 @@ def check_file(folder: Path, path: str, anchors_of: Anchors) -> Iterator[Problem
     except Unreadable as e:
         yield Problem(path, None, None, str(e), unknown=True)
         return
-    for line, link in find(text):
+    found = []  # with the line and the place in it, by which they are sorted
+    for line, column, link in targets(text):
         problem = check_link(folder, path, line, link, anchors_of)
         if problem:
-            yield problem
+            found.append((line, column, problem))
+    found += [(line, column, Problem(path, line, f"[{name}]", "no such reference")) for line, column, name in references(text)]
+    for _, _, problem in sorted(found, key=lambda f: f[:2]):
+        yield problem
 
 
 def check(folder: Path) -> tuple[int, list[Problem]]:
