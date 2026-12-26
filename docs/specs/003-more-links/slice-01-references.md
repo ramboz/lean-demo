@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 tests: acceptance/test_003_01.py
 ---
 
@@ -19,3 +19,11 @@ Markdown can keep a target apart from the text: `[the guide][guide]` in a senten
 6. In code, nothing of this is looked at: `` `a[0][1]` `` and what stands between fences.
 
 Which rare forms are left out on purpose: [ADR-0009](../../decisions/adr-0009-what-of-markdown-is-read.md).
+
+## Notes
+
+- `find` in `mdlinks/links.py` gives the targets of `[name]: …` lines along with the other links, and a name without a target as a `NoReference`.
+  Slice 003-02, which corrects links, has to tell that one apart.
+- The lines that ADR-0009 leaves out (indented, quoted, a title with its own quote mark) still make their name known, so that uses of it aren't
+  reported. Their targets aren't checked.
+- A target may stand on the line after `[name]:`. The line reported is then the target's.
