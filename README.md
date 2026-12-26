@@ -22,9 +22,13 @@ It needs Python 3.9 or newer and nothing else. To have a `mdlinks` command, run 
 - The part after `#` has to be the anchor of a heading in the Markdown file that the link points to, or in its own file if nothing stands before the
   `#`. It may be encoded with `%`, and otherwise has to match exactly. `#` alone and `#top` are always fine. For a folder or another kind of file, such
   as `tool.py#L10`, only the file or folder has to be there.
-- A heading is a line that starts with one to six `#` and a space. Its anchor is made as on GitHub: the text as it is shown, in lower case, with only
-  letters, digits, `-` and `_`, and a `-` for each space. `## What's new?` has the anchor `whats-new`. Underlined headings, the numbers of repeated
-  headings and anchors written in HTML are not known yet.
+- A heading is a line that starts with one to six `#` and a space, or one line of text with a line of only `=` or `-` below it. Its anchor is made as
+  on GitHub: the text as it is shown, in lower case, with only letters, digits, `-` and `_`, and a `-` for each space. `## What's new?` has the anchor
+  `whats-new`. A repeated heading gets a number: `usage`, `usage-1`, `usage-2`.
+- An underlined heading is only seen after an empty line, another heading, a line of only `=` or `-`, a block of code between fences, or at the top.
+  Headings of two or more underlined lines are left out on purpose.
+- `<a id="old-name"></a>` and `<a name="old-name">` give the anchor `old-name`, in the letter case that is written. In code they give none.
+- A block at the very top of a file between two lines `---` holds settings, and gives no anchor.
 
 ## Exit codes
 

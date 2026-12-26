@@ -99,3 +99,64 @@ def test_what_is_in_a_fence_of_a_list_item_is_code():
     text = "- ```sh\n  # comment\n  - ```\n      ```\n  [x](gone.md)\n  ```\n[y](there.md)\n"
     assert anchors(text) == set()
     assert list(find(text)) == [(7, "there.md")]
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("## Usage\n## Usage\n## Usage\n", {"usage", "usage-1", "usage-2"}),
+    ("## Usage\n## Usage 1\n## Usage\n", {"usage", "usage-1", "usage-2"}),
+    ("## Usage\n## Usage\n## Usage 1\n", {"usage", "usage-1", "usage-1-1"}),
+])
+def test_repeated_headings(text, expected):
+    assert anchors(text) == expected
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("Title\n=====\n", {"title"}),
+    ("\n   Title\n-  \n", {"title"}),
+    ("# A\nB\n---\nC\n===\n", {"a", "b", "c"}),
+    ("\n---\nB\n---\n", {"b"}),
+    ("```\nx\n```\nB\n---\n", {"b"}),
+    ("A\n---\n# A\nA\n===\n", {"a", "a-1", "a-2"}),
+    ("About C #\n---\n", {"about-c-"}),
+    ("Text\n\n---\n", set()),
+    ("One\nTwo\n---\n", set()),
+    ("One\nTwo\n===\n", set()),
+    ("- item\n---\n", set()),
+    ("1. item\n---\n", set()),
+    ("> quote\n---\n", set()),
+    ("___\n---\n", set()),
+    ("[a]: b.md\n---\n", set()),
+    ("    code\n---\n", set()),
+    ("Text\n```\n```\n---\n", set()),
+    ("Text\n- - -\n", set()),
+])
+def test_underlined_headings(text, expected):
+    assert anchors(text) == expected
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("---\ntitle: Guide\n---\n", set()),
+    ("---\n# comment\n```\n<a id='x'></a>\n---\n# A\n", {"a"}),
+    ("---\nB\n---\n", set()),
+    ("---\n\n# A\n", {"a"}),
+    ("\n---\ntitle: Guide\n---\n", {"title-guide"}),
+])
+def test_settings_at_the_top(text, expected):
+    assert anchors(text) == expected
+
+
+@pytest.mark.parametrize("text, expected", [
+    ('<a id="Old-Name"></a>', {"Old-Name"}),
+    ("<A NAME='n'>x</A> <a href=\"x.md\" id=bare>", {"n", "bare"}),
+    ('- item\n\n    <a id="in-list"></a>\n', {"in-list"}),
+    ('Text\n    <a id="goes-on"></a>\n', {"goes-on"}),
+    ('a ` b\n\n<a id="x"></a> `\n', {"x"}),
+    ('<a data-id="no"></a> <abbr id="no">', set()),
+    ('`<a id="no">` \\<a id="no">', set()),
+    ('`\n<a id="no">\n`\n', set()),
+    ('```\n<a id="no">\n```\n', set()),
+    ('Text\n\n    <a id="no"></a>\n\n\t<a id="no">\n', set()),
+    ('<!--\n\n<a id="no"></a>\n-->', set()),
+])
+def test_anchors_by_hand(text, expected):
+    assert anchors(text) == expected

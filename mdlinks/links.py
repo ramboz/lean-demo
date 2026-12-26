@@ -15,6 +15,17 @@ INLINE = re.compile(r"""\]\(\s*(?:<([^<>]*)>|((?:[^\s()<>]|\([^\s()<>]*\))+))(?:
 
 IMAGE = re.compile(r"!\[[^\[\]]*" + INLINE.pattern)
 HEADING = re.compile(r" {0,3}#{1,6} (.*)")
+UNDERLINE = re.compile(r" {0,3}(?:=+|-+)[ \t]*$")
+# What can't be the text of an underlined heading: a list, a quote, a `#` heading, a rule, a definition or code.
+NO_TEXT = re.compile(
+    r" {0,3}(?:(?:[-+*]|\d{1,9}[.)])(?:\s|$)|>|#{1,6}(?:\s|$)|([-_*])(?:[ \t]*\1){2,}[ \t]*$|\[[^\[\]]+\]:)|\s*$| {4}| {0,3}\t")
+# An attribute of an HTML tag: its name, and its value in one of three ways of writing it.
+ATTRIBUTE = re.compile(r"""\s+([^\s"'=<>`/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?""")
+# A tag, and what comes before it and can hide one: a comment, an escaped character and code, which ends with its paragraph.
+HIDDEN_OR_TAG = re.compile(
+    r"""<!--.*?-->|\\[!-/:-@\[-`{-~]|(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n).)+?(?<!`)\1(?!`)"""
+    r"""|<([a-z][a-z0-9-]*)((?:\s+[^\s"'=<>`/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*/?>""",
+    re.I | re.S)
 DEFINITION = re.compile(r" {0,3}\[([^\[\]]+)\]:")
 # What is shown as it stands: a character after a backslash, code, and an address in angle brackets.
 LITERAL = re.compile(r"\\([!-/:-@\[-`{-~])|(?<!`)(`+)(?!`)(.+?)(?<!`)\2(?!`)|<([a-z][a-z0-9+.-]+:[^\s<>]*)>", re.I)
@@ -82,10 +93,84 @@ def anchor(heading: str, labels: set[str]) -> str:
     return "".join(kept).replace(" ", "-")
 
 
+def without_settings(text: str) -> str:
+    """The text with empty lines for a block of settings between two lines `---` at its very top."""
+    lines = text.split("\n")
+    if lines[0].rstrip() == "---":
+        for end in range(1, len(lines)):
+            if lines[end].rstrip() == "---":
+                return "\n".join([""] * (end + 1) + lines[end + 1:])
+    return text
+
+
+def headings(lines: list[tuple[int, str]]) -> Iterator[str]:
+    """The text of each heading, in the order of the file. `lines` are those outside fences, with their numbers."""
+    free = True  # whether an underlined heading may start on this line
+    last = 0
+    for index, (number, line) in enumerate(lines):
+        free = free or number != last + 1  # a block of code stood before this line
+        last = number
+        mark = HEADING.match(line)
+        if mark:
+            # A heading may end in a row of `#`, which isn't part of its text.
+            yield re.sub(r"(?:^|[ \t])#+$", "", mark[1].strip()).strip()
+        underline = UNDERLINE.match(line)
+        if free and not underline and not NO_TEXT.match(line) and index + 1 < len(lines):
+            below, under = lines[index + 1]
+            if below == number + 1 and UNDERLINE.match(under):
+                yield line.strip()
+        free = bool(mark or underline or not line.strip())
+
+
+def prose(lines: list[tuple[int, str]]) -> str:
+    """The lines without indented blocks of code, with an empty line wherever a paragraph can't go on."""
+    kept: list[str] = []
+    column = 0  # where the text of the last list item starts, or 0
+    free = True  # whether an indented block of code may start on this line
+    last = 0
+    for number, line in lines:
+        if number != last + 1:
+            kept.append("")
+            free = True
+        last = number
+        wide = line.expandtabs(4)
+        indent = len(wide) - len(wide.lstrip(" "))
+        if not wide.strip():
+            free = True
+            kept.append("")
+            continue
+        if free and indent >= column + 4:
+            continue
+        item = ITEM.match(wide)
+        if item:
+            column = item.end()
+        elif free:
+            column = min(column, indent)
+        heading = HEADING.match(line)
+        free = bool(heading)
+        kept += ["", line, ""] if heading else [line]
+    return "\n".join(kept)
+
+
+def anchors_by_hand(text: str) -> Iterator[str]:
+    """The `id` and `name` of each `<a>` tag that isn't in code or in a comment."""
+    for tag in HIDDEN_OR_TAG.finditer(text):
+        if tag[2] and tag[2].lower() == "a":
+            for attribute in ATTRIBUTE.finditer(tag[3]):
+                if attribute[1].lower() in ("id", "name"):
+                    yield html.unescape(attribute[2] or attribute[3] or attribute[4] or "")
+
+
 def anchors(text: str) -> set[str]:
-    """The anchors of the headings in a text."""
-    lines = [line for _, line in without_fences(text)]
-    labels = {m[1].lower() for m in map(DEFINITION.match, lines) if m}
-    headings = (m[1].strip() for m in map(HEADING.match, lines) if m)
-    # A heading may end in a row of `#`, which isn't part of its text.
-    return {anchor(re.sub(r"(?:^|[ \t])#+$", "", h).strip(), labels) for h in headings}
+    """The anchors in a text: those of its headings, and those written by hand."""
+    lines = list(without_fences(without_settings(text)))
+    labels = {m[1].lower() for m in (DEFINITION.match(line) for _, line in lines) if m}
+    found: set[str] = set()
+    numbers: dict[str, int] = {}  # the last number that was given to a repeated anchor
+    for heading in headings(lines):
+        first = unique = anchor(heading, labels)
+        while unique in found:
+            numbers[first] = numbers.get(first, 0) + 1
+            unique = f"{first}-{numbers[first]}"
+        found.add(unique)
+    return found | set(anchors_by_hand(prose(lines)))
