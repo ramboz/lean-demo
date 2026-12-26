@@ -9,5 +9,5 @@
   "minutes": 20,
   "hosts": [],
   "setup": "python3 -I -m venv .venv && .venv/bin/python -I -m pip install -q -e . pytest ruff==0.15.17",
-  "merge": "auto"
+  "merge": "owner"
 }
