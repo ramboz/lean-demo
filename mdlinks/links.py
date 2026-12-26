@@ -7,6 +7,8 @@ import unicodedata
 from collections.abc import Iterator
 
 FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
+# The markers of the list items that start on a line, such as `- ` or `1. - `.
+ITEM = re.compile(r"(?: *(?:[-+*]|\d{1,9}[.)]) {1,4}(?! ))+")
 CODE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
 # What stands in the round brackets: <a file> or a name that may hold a pair of brackets, and perhaps a title.
 INLINE = re.compile(r"""\]\(\s*(?:<([^<>]*)>|((?:[^\s()<>]|\([^\s()<>]*\))+))(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)""")
@@ -25,12 +27,21 @@ EMPHASIS = re.compile(r"(?<!\w)(_+)(?=[^\s_])(.+?)(?<=[^\s_])\1(?!\w)")
 def without_fences(text: str) -> Iterator[tuple[int, str]]:
     """Each line with its number, but for blocks of code between fences."""
     fence = ""
+    column = 0  # where the text of the list item starts that the fence was opened on, or 0
     for number, line in enumerate(text.split("\n"), 1):
-        mark = FENCE.match(line)
+        wide = line.expandtabs(4)
+        # A block in a list item ends with the item, also if it has no closing fence.
+        if fence and wide.strip() and wide[:column].strip(" "):
+            fence = ""
         if fence:
+            mark = FENCE.match(wide[column:])
             if mark and mark[1].startswith(fence) and not mark[2].strip():
                 fence = ""
-        elif mark and not (mark[1][0] == "`" and "`" in mark[2]):
+            continue
+        item = ITEM.match(wide)
+        column = item.end() if item else 0
+        mark = FENCE.match(wide[column:])
+        if mark and not (mark[1][0] == "`" and "`" in mark[2]):
             fence = mark[1]
         else:
             yield number, line

@@ -34,3 +34,5 @@ The part of a link after `#` names a heading of the file it points to, or of its
 - `anchors()` in `mdlinks/links.py` returns a set. The numbers of repeated headings (002-02) need the headings in their order.
 - `[text][label]` in a heading counts as `text` if `label` is defined in the file. 003-01 can share that pattern for definitions.
 - Not handled, as no criterion asks for it: a `# ` line inside an HTML comment or front matter still counts as a heading.
+- `without_fences()` sees a fence on the line of a list item, and ends it with the item. A fence on a later line of an item is read as one outside a list:
+  indented by four spaces or more it isn't seen, and without a closing fence it runs to the end of the file.

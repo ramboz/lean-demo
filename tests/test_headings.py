@@ -4,7 +4,7 @@ import os
 import pytest
 
 from mdlinks.cli import main
-from mdlinks.links import anchors
+from mdlinks.links import anchors, find
 
 
 @pytest.fixture
@@ -76,3 +76,26 @@ def test_a_closed_target_is_unknown(tmp_path, run):
     (tmp_path / "shut.md").touch(mode=0)
     assert run({"a.md": "[x](shut.md#x)"}) == (2, [
         "a.md:1: shut.md#x: unknown: Permission denied", "shut.md: unknown: Permission denied"])
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        "- ```sh\n  make\n  ```\n",
+        "* ~~~\n  make\n  ~~~\n",
+        "1. ```\n   make\n   ```\n",
+        "10) ```\n    make\n    ```\n",
+        "- - ```\n    make\n    ```\n",
+        "- a\n    - ```\n      make\n      ```\n",
+        "- ```\n  make\n\n  more\n     ```\n",
+        "- ```\n  never closed\n",
+    ],
+)
+def test_a_fence_on_the_line_of_a_list_item(block):
+    assert anchors(block + "\n## Install\n") == {"install"}
+
+
+def test_what_is_in_a_fence_of_a_list_item_is_code():
+    text = "- ```sh\n  # comment\n  - ```\n      ```\n  [x](gone.md)\n  ```\n[y](there.md)\n"
+    assert anchors(text) == set()
+    assert list(find(text)) == [(7, "there.md")]
