@@ -11,7 +11,7 @@ from typing import NamedTuple, Optional
 from urllib.parse import unquote
 
 from .headings import anchors
-from .links import find
+from .links import NoReference, find
 
 SUFFIXES = (".md", ".markdown")
 SCHEME = re.compile(r"[a-z][a-z0-9+.-]+:|//", re.I)
@@ -60,6 +60,8 @@ def markdown_files(folder: Path) -> tuple[list[str], list[Problem]]:
 
 def check_link(folder: Path, path: str, line: int, link: str, anchors_of: Callable[[Path], set[str]]) -> Optional[Problem]:
     """What is wrong with one link in the file `path`, or None."""
+    if isinstance(link, NoReference):
+        return Problem(path, line, link, "no such reference")
     if SCHEME.match(link):
         return None
     name, _, fragment = link.partition("#")  # split first: %23 is a # in the name

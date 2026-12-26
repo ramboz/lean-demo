@@ -11,6 +11,17 @@ CONTAINERS = re.compile(r"(?: *(?:> ?|(?:[-+*]|[0-9]{1,9}[.)])(?: +|$)))*")
 CODE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
 # What stands in the round brackets: <a file> or a name that may hold a pair of brackets, and perhaps a title.
 INLINE = re.compile(r"""\]\(\s*(?:<([^<>]*)>|((?:[^\s()<>]|\([^\s()<>]*\))+))(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)""")
+# A line that gives a target, `[name]: file.md "title"`. A name that starts with ^ is a footnote.
+NAMED = re.compile(r" {0,3}\[(?!\^)((?:[^\[\]\\]|\\.)+)\]:(.*)")
+AFTER_NAME = re.compile(r"""\s*(?:<([^<>]*)>|([^\s<]\S*))(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*""")
+# A web address, on its own or in <>. Its brackets are no part of the text around it.
+ADDRESS = re.compile(r"<[a-z][a-z0-9+.-]+:[^<>\s]*>|https?://(?:[^\s<>\[\]]|\[[^\s\[\]]*\])*", re.I)
+# A bracket, or a character after a backslash. After a ] there may be the name of a target.
+BRACKET = re.compile(r"\\.|\[|\](?:\[((?:[^\[\]\\]|\\.)*)\])?")
+
+
+class NoReference(str):
+    """A name in brackets that is used as a target, without a line that gives one."""
 
 
 def without_fences(text: str, comments: bool = False,
@@ -53,9 +64,70 @@ def without_fences(text: str, comments: bool = False,
         indent = len(re.sub(r".*> ?", "", line[:start]))
 
 
+def key(name: str) -> str:
+    """Names are the same if they differ only in letter case or in the amount of space."""
+    return " ".join(name.split()).casefold()
+
+
+def definitions(lines: dict[int, str]) -> dict[int, tuple[str, str]]:
+    """The lines that give a target: by their number, the name and the target."""
+    found = {}
+    for number, line in lines.items():
+        named = NAMED.fullmatch(line)
+        if not named or not named[1].strip():
+            continue
+        rest = named[2] if named[2].strip() else lines.get(number + 1, "")  # the target may be on the next line
+        target = AFTER_NAME.fullmatch(rest)
+        if target:
+            found[number] = named[1], target[1] if target[1] is not None else target[2]
+    return found
+
+
+def uses(line: str, shown: str) -> Iterator[tuple[int, str]]:
+    """The places `[text][name]` and `[name][]` of a line: where each is, and the name.
+
+    `shown` is the line with spaces for what is not text, at the same places.
+    """
+    opened: list[int | None] = []  # where each open [ is, or None for one after a backslash
+    for bracket in BRACKET.finditer(shown):
+        if bracket[0] == "[":
+            opened.append(bracket.start())
+        elif bracket[0] == "\\[":
+            opened.append(None)
+        elif bracket[0][0] == "]":
+            # Without a [ on this line, the text began on a line before.
+            start = opened.pop() if opened else -1
+            if start is None or bracket[1] is None:
+                continue
+            text = line[start + 1:bracket.start()] if start >= 0 else ""
+            if text.startswith("^") and line[start - 1:start] != "!":  # a footnote, then ordinary text
+                continue
+            name = line[bracket.start(1):bracket.end(1)] if bracket[1] else text
+            if name.strip() and not name.startswith("^"):
+                yield bracket.start(), name
+
+
+def blank(m: re.Match) -> str:
+    return " " * len(m[0])
+
+
 def find(text: str) -> Iterator[tuple[int, str]]:
-    """The links and images in a text: the number of the line, and the link as it is written."""
-    for number, line in without_fences(text):
-        shown = CODE.sub(lambda m: " " * len(m[0]), line)
+    """The links and images in a text: the number of the line, and the link as it is written.
+
+    A name that no line gives a target for comes as a `NoReference`, in brackets.
+    """
+    lines = dict(without_fences(text))
+    named = definitions(lines)
+    names = {key(name) for name, _ in named.values()}
+    for number, line in lines.items():
+        if number in named:
+            yield number, named[number][1]
+            continue
+        shown = CODE.sub(blank, line)
+        found: list[tuple[int, str]] = []
         for link in INLINE.finditer(shown):
-            yield number, link[1] if link[1] is not None else link[2]
+            found.append((link.start(), link[1] if link[1] is not None else link[2]))
+        text_only = ADDRESS.sub(blank, INLINE.sub(lambda m: "]" + " " * (len(m[0]) - 1), shown))
+        found += [(at, NoReference(f"[{name}]")) for at, name in uses(line, text_only) if key(name) not in names]
+        for _, link in sorted(found, key=lambda f: f[0]):
+            yield number, link
