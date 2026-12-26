@@ -24,8 +24,11 @@ The rest of what gives an anchor on GitHub. Without it, right links are reported
 ## Notes
 
 - `headings()` in `mdlinks/links.py` gives the headings in their order, and `anchors()` numbers them. Anchors by hand don't count for the numbers.
-- `without_fences()` now also sees a fence in a quote, and one that is indented by four spaces or more, as in a list item. Such a block ends with the
-  quote or the item. This holds for `find()` too, so links in such code are no longer reported.
+- `without_fences()` keeps track of the list items and quotes that a line is in, as only they tell what a fence belongs to. A block ends with its
+  item or quote. This holds for `find()` too, so links in such code are no longer reported. A fence that is indented by four or more within what
+  it is in is only indented code, so it is read as text (ADR-0009).
 - The settings at the top give no anchors, but links in them are still followed, as before: a file may just start with a rule, and then its links
   would go unchecked.
-- Not handled: a comment or an `<a>` tag that goes over more than one line. An anchor or a heading inside such a comment still counts.
+- A comment that starts a line goes on to its `-->`, also over empty lines, and nothing in it gives an anchor. `paragraphs()` puts the lines together
+  that an `<a>` tag, code between backticks or a comment within a text may go over.
+- `find()` still follows links in comments, as before this slice, and a fence that is opened in a comment counts there.

@@ -182,3 +182,45 @@ def test_what_is_no_anchor_by_hand(text):
 def test_code_in_a_quote_or_deep_in_a_list_ends_with_it(block):
     assert anchors(block + "## One\n") == {"one"}
     assert list(find(block + "[x](x.md)\n")) == [(block.count("\n") + 1, "x.md")]
+
+
+@pytest.mark.parametrize("text, line", [
+    ("- a\n  - b\n\n    ```\n    never closed\n  - [x](x.md)\n", 6),
+    ("- a\n  - b\n\n    ```\n    never closed\n  [x](x.md)\n", 6),
+    ("- a\n  - b\n\n       ```\n    [y](y.md)\n   [x](x.md)\n", 6),
+    ("> - a\n>   - b\n>\n>     ```\n>     never closed\n>   - [x](x.md)\n", 6),
+    ("10. a\nlazy\n\n    ```\n    [y](y.md)\n\n    ```\n[x](x.md)\n", 8),
+    ("10. a\nlazy\n    ```\n    [y](y.md)\n   [x](x.md)\n", 5),
+    ("10.\n    ```\n    [y](y.md)\n   [x](x.md)\n", 4),
+    ("- a\n\nText.\n\n    ```\n    [x](x.md)\n", 6),  # in no list, so only indented
+    ("* * *\n\n    ```\n    [x](x.md)\n", 4),
+    ("One\n-\n\n    ```\n    [x](x.md)\n", 5),
+])
+def test_a_fence_ends_with_the_list_item_that_it_is_in(text, line):
+    assert list(find(text)) == [(line, "x.md")]
+
+
+@pytest.mark.parametrize("text, found", [
+    ('<!--\n<a id="old"></a>\n-->\n', set()),
+    ('<!-- a\n\n<a id="old"></a>\n\n# Old\n\nOld\n---\n--> <a id="x">\n# One\n', {"x", "one"}),
+    ('<!--\n```\n-->\n# One\n', {"one"}),
+    ('```\n<!--\n```\n# One\n', {"one"}),
+    ('- <!--\n  <a id="old">\n\n# One\n', {"one"}),  # ends with the item
+    ('> <!--\n> <a id="old">\n> -->\n> <a id="x">\n', {"x"}),
+    ('<!--\n<a id="old">\n', set()),  # never closed
+    ('Text <!-- a\n<a id="old">\n--> <a id="x">\n', {"x"}),
+    ('Text <!-- a\n\n<a id="x">\n\n-->\n', {"x"}),  # a comment inside a text ends with it, so this is none
+    ('`<!--`\n<a id="x">\n`-->`\n', {"x"}),
+    ('<!-- a -->\n<a id="x">\n<!-- b -->\n', {"x"}),
+    ('Text `a\n<a id="old">` b\n', set()),
+    ('A ` mark\n\n<a id="x">\n\nA ` mark\n', {"x"}),
+    ('- A ` mark\n- <a id="x">\n- A ` mark\n', {"x"}),
+    ('Text <a\n  class="b"\n  id="x">here</a>\n', {"x"}),
+    ('> Text <a\n> id="x">here</a>\n', {"x"}),
+])
+def test_comments_and_tags_over_several_lines(text, found):
+    assert anchors(text) == found
+
+
+def test_links_in_a_comment_are_still_followed():
+    assert list(find("<!--\n[x](x.md)\n-->\n")) == [(2, "x.md")]

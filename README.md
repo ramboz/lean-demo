@@ -26,7 +26,7 @@ It needs Python 3.9 or newer and nothing else. To have a `mdlinks` command, run 
   letters, digits, `-` and `_`, and a `-` for each space. `## What's new?` has the anchor `whats-new`. If that anchor
   is taken, it gets the first number that is free: `usage`, `usage-1`, `usage-2`.
 - One line of text with a line of only `=` or only `-` below it is a heading too. Two or more lines of text above such a line are not seen as one.
-- `<a id="old-name"></a>` and `<a name="old-name">` give the anchor `old-name`, but not in code.
+- `<a id="old-name"></a>` and `<a name="old-name">` give the anchor `old-name`, but not in code or in a comment.
 - A block at the very top of a file between two lines `---` holds settings, and gives no anchors.
 
 ## JSON
