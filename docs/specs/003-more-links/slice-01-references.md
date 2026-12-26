@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 tests: acceptance/test_003_01.py
 ---
 
@@ -18,3 +18,10 @@ Which rare forms are left out on purpose: [ADR-0009](../../decisions/adr-0009-wh
 4. Names are the same if they differ only in letter case or in the amount of space between words: `[x][The  Guide]` finds `[the guide]: guide.md`.
 5. `[nope]` alone is ordinary text and never reported. So are footnotes: `[^1]`, `[text][^1]` and `[^1]: See there`.
 6. In code, nothing of this is looked at: `` `a[0][1]` `` and what stands between fences.
+
+## Notes
+
+- A line that ADR-0009 leaves out (quoted, indented by four or more, or with its own quote mark in the title) gives no name either, so a use of
+  that name is reported as `no such reference`. The ADR speaks only of the missed target. If uses should stay quiet, that needs the owner's word.
+- The target may stand on the line after `[name]:`. A text that began on an earlier line still counts for `…][name]`, but not for `…][]`.
+- `headings.py` still drops the `[ref]` of `[text][ref]` from an anchor, also when no line gives `ref` a target.
