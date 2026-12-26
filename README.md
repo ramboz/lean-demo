@@ -62,6 +62,12 @@ that can't be read are not counted.
 
 The line goes to stderr, so stdout holds the same with and without `--summary`, also with `--json`. The exit code is the same too.
 
+## Quiet
+
+`mdlinks --quiet docs` prints nothing on stdout, also with `--json`, and only ends with the exit code. No problem is printed then, not even one that is
+`unknown`; the exit code 2 still says that something wasn't checked. What goes to stderr stays: the line of `--summary`, and the message about a folder
+that isn't there or has no Markdown files.
+
 ## Exit codes
 
 | Code | Meaning |
