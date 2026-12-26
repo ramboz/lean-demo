@@ -11,7 +11,7 @@ FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
 ITEM = re.compile(r"(?: *(?:[-+*]|\d{1,9}[.)]) {1,4}(?! ))+")
 CODE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
 # What stands in the round brackets: <a file> or a name that may hold a pair of brackets, and perhaps a title.
-INLINE = re.compile(r"""\]\(\s*(?:<([^<>]*)>|((?:[^\s()<>]|\([^\s()<>]*\))+))(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)""")
+INLINE = re.compile(r"""\]\(\s*(?:<([^<>]*)>|((?:[^\s()<>]|\([^\s()<>]*\))+))(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*\)""")
 
 IMAGE = re.compile(r"!\[[^\[\]]*" + INLINE.pattern)
 HEADING = re.compile(r" {0,3}#{1,6} (.*)")

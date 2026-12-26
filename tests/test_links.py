@@ -29,3 +29,7 @@ def test_titles_brackets_and_angle_brackets(links):
 def test_code_holds_no_links(links):
     text = "`[a](a.md)`\n\n```md\n[b](b.md)\n```\n~~~\n[c](c.md)\n```\n~~~\n[d](d.md)\n"
     assert links(text) == [(10, "d.md")]
+
+
+def test_every_kind_of_title(links):
+    assert links("[a](a.md 'A title') [b](b.md \"Another\")") == [(1, "a.md"), (1, "b.md")]
