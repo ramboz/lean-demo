@@ -75,3 +75,29 @@ def test_brackets_that_are_ordinary_text():
 
 def test_a_use_after_a_web_address_in_its_text():
     assert found("[see https://x.org][nope]") == [(1, "[nope]", True)]
+
+
+@pytest.mark.parametrize("text", ["[WIP][Setup](setup.md)", "[WIP][](setup.md)", "![WIP][Setup](<setup.md> 'T')"])
+def test_an_inline_link_after_a_bracketed_word(text):
+    assert found(text) == [(1, "setup.md", False)]
+
+
+def test_a_name_with_a_target_wins_over_the_round_brackets():
+    assert found("[a][b](text.md)\n\n[b]: b.md") == [(3, "b.md", False)]
+
+
+@pytest.mark.parametrize("mark", ["- ", "* ", "+ ", "1. ", "2) ", "   -\t", "- - "])
+def test_a_target_line_that_starts_a_list_item(mark):
+    assert found(f"[see][a]\n\n{mark}[a]: x.md") == [(3, "x.md", False)]
+
+
+@pytest.mark.parametrize("definition", [
+    '[a]: x.md "The\nguide"', "[a]: x.md 'The\nlong\nguide'", "[a]: x.md (The\nguide)",
+    '[a]:\nx.md "The\nguide"', '[a]: x.md "\n[no][such]"', '- [a]: x.md "The\n  guide"'])
+def test_a_title_that_runs_onto_more_lines(definition):
+    assert found(f"[see][a]\n\n{definition}\n") == [(3, "x.md", False)]
+
+
+@pytest.mark.parametrize("rest", ['\n\nguide"', '\n# guide"', '\n- guide"', '\n```\n```\nguide"', '\nsay "guide"', ""])
+def test_a_title_that_does_not_end(rest):
+    assert found(f'[see][a]\n[a]: x.md "The{rest}') == [(1, "[a]", True)]

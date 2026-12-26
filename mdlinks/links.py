@@ -11,9 +11,13 @@ CONTAINERS = re.compile(r"(?: *(?:> ?|(?:[-+*]|[0-9]{1,9}[.)])(?: +|$)))*")
 CODE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
 # What stands in the round brackets: <a file> or a name that may hold a pair of brackets, and perhaps a title.
 INLINE = re.compile(r"""\]\(\s*(?:<([^<>]*)>|((?:[^\s()<>]|\([^\s()<>]*\))+))(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)""")
-# A line that gives a target, `[name]: file.md "title"`. A name that starts with ^ is a footnote.
-NAMED = re.compile(r" {0,3}\[(?!\^)((?:[^\[\]\\]|\\.)+)\]:(.*)")
+# A line that gives a target, `[name]: file.md "title"`, perhaps as the start of a list item. A name that starts with ^
+# is a footnote.
+NAMED = re.compile(r"(?: {0,3}(?:[-+*]|[0-9]{1,9}[.)])[ \t]{1,4})* {0,3}\[(?!\^)((?:[^\[\]\\]|\\.)+)\]:(.*)")
 AFTER_NAME = re.compile(r"""\s*(?:<([^<>]*)>|([^\s<]\S*))(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*""")
+TITLE_OPENED = re.compile(r"""\s*(?:<[^<>]*>|[^\s<]\S*)\s+(?:"[^"]*|'[^']*|\([^()]*)""")  # and not closed
+# A blank line, or the start of a heading, quote or list item: a title can't run on into it.
+NEW_BLOCK = re.compile(r"\s*$| {0,3}(?:#{1,6}(?:\s|$)|>|(?:[-+*]|1[.)])\s)")
 # A web address, on its own or in <>. Its brackets are no part of the text around it.
 ADDRESS = re.compile(r"<[a-z][a-z0-9+.-]+:[^<>\s]*>|https?://(?:[^\s<>\[\]]|\[[^\s\[\]]*\])*", re.I)
 # A bracket, or a character after a backslash. After a ] there may be the name of a target.
@@ -69,22 +73,34 @@ def key(name: str) -> str:
     return " ".join(name.split()).casefold()
 
 
-def definitions(lines: dict[int, str]) -> dict[int, tuple[str, str]]:
-    """The lines that give a target: by their number, the name and the target."""
-    found = {}
+def definitions(lines: dict[int, str]) -> tuple[dict[int, tuple[str, str]], set[int]]:
+    """The lines that give a target: by their number, the name and the target.
+
+    With them, the numbers of the further lines that their titles run onto.
+    """
+    found: dict[int, tuple[str, str]] = {}
+    titles: set[int] = set()
     for number, line in lines.items():
         named = NAMED.fullmatch(line)
-        if not named or not named[1].strip():
+        if number in titles or not named or not named[1].strip():
             continue
-        rest = named[2] if named[2].strip() else lines.get(number + 1, "")  # the target may be on the next line
+        rest, last = named[2], number
+        if not rest.strip():  # the target may be on the next line
+            last += 1
+            rest = lines.get(last, "")
+        first = last
+        while TITLE_OPENED.fullmatch(rest) and not NEW_BLOCK.match(lines.get(last + 1, "")):
+            last += 1
+            rest += "\n" + lines[last]
         target = AFTER_NAME.fullmatch(rest)
         if target:
             found[number] = named[1], target[1] if target[1] is not None else target[2]
-    return found
+            titles.update(range(first + 1, last + 1))
+    return found, titles
 
 
-def uses(line: str, shown: str) -> Iterator[tuple[int, str]]:
-    """The places `[text][name]` and `[name][]` of a line: where each is, and the name.
+def uses(line: str, shown: str) -> Iterator[tuple[int, int, str]]:
+    """The places `[text][name]` and `[name][]` of a line: where each starts and ends, and the name.
 
     `shown` is the line with spaces for what is not text, at the same places.
     """
@@ -104,7 +120,7 @@ def uses(line: str, shown: str) -> Iterator[tuple[int, str]]:
                 continue
             name = line[bracket.start(1):bracket.end(1)] if bracket[1] else text
             if name.strip() and not name.startswith("^"):
-                yield bracket.start(), name
+                yield bracket.start(), bracket.end() - 1, name
 
 
 def blank(m: re.Match) -> str:
@@ -117,17 +133,23 @@ def find(text: str) -> Iterator[tuple[int, str]]:
     A name that no line gives a target for comes as a `NoReference`, in brackets.
     """
     lines = dict(without_fences(text))
-    named = definitions(lines)
+    named, titles = definitions(lines)
     names = {key(name) for name, _ in named.values()}
     for number, line in lines.items():
         if number in named:
             yield number, named[number][1]
             continue
+        if number in titles:
+            continue
         shown = CODE.sub(blank, line)
-        found: list[tuple[int, str]] = []
-        for link in INLINE.finditer(shown):
-            found.append((link.start(), link[1] if link[1] is not None else link[2]))
+        # The inline links, by where their ] is.
+        inline = {m.start(): m[1] if m[1] is not None else m[2] for m in INLINE.finditer(shown)}
+        missing: list[tuple[int, str]] = []
         text_only = ADDRESS.sub(blank, INLINE.sub(lambda m: "]" + " " * (len(m[0]) - 1), shown))
-        found += [(at, NoReference(f"[{name}]")) for at, name in uses(line, text_only) if key(name) not in names]
-        for _, link in sorted(found, key=lambda f: f[0]):
+        for at, end, name in uses(line, text_only):
+            if key(name) in names:
+                inline.pop(end, None)  # `[a][name](x)` uses the name, and (x) is text
+            elif end not in inline:  # else `[a][name](x)` is [a] as text, then a link
+                missing.append((at, NoReference(f"[{name}]")))
+        for _, link in sorted([*inline.items(), *missing], key=lambda f: f[0]):
             yield number, link

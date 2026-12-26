@@ -16,7 +16,8 @@ It needs Python 3.9 or newer and nothing else. To have a `mdlinks` command, run 
   are left out.
 - It looks at links and images, `[text](file.md)` and `![text](picture.png)`. What stands in code isn't a link.
 - It also looks at targets that are kept apart from the text, on a line such as `[guide]: guide.md "The guide"`. Such a line is checked
-  wherever it stands, whether or not something uses it. It may start with up to three spaces; one that is indented more, or stands in a quote, is
+  wherever it stands, whether or not something uses it. It may start with up to three spaces or be the start of a list item, and its title may
+  run onto more lines; one that is indented more, or stands in a quote, is
   not looked at, and neither is one whose title holds a quote mark of its own kind.
 - `[the guide][guide]`, `[guide][]` and images of these forms use such a line. Without one in the same file, the problem is `no such reference`.
   Letter case and the amount of space in a name don't matter. `[guide]` alone is ordinary text, and footnotes such as `[^1]` are left alone.
