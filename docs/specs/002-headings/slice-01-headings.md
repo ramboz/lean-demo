@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 tests: acceptance/test_002_01.py
 ---
 
@@ -28,3 +28,10 @@ The part of a link after `#` names a heading of the file it points to, or of its
 
 4. The part after `#` may be encoded: `#%C3%BCber-uns` is `#über-uns`. Apart from that it has to be the anchor exactly: `#Install` is broken for `## Install`.
 5. `#` with nothing after it, and `#top`, are always fine. For a folder or a file that isn't Markdown, as in `tool.py#L10`, only the file or folder has to be there.
+
+## Notes
+
+- Anchors are made in `mdlinks/headings.py`; 002-02 adds to `anchors()`, which returns a set and so doesn't number repeated headings yet.
+- `without_fences` now also knows fences that open on the line of a list item or in a quote. One indented by four spaces or more on a line of its own, later in a list
+  item, is still not seen; this was so before. Its lines can't be headings, but links in it are reported.
+- Not looked for: a `#` line inside a comment over several lines counts as a heading, and an emoji code such as `:smile:` stays in the anchor as `smile`.
