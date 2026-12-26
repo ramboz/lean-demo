@@ -29,3 +29,30 @@ def test_titles_brackets_and_angle_brackets(links):
 def test_code_holds_no_links(links):
     text = "`[a](a.md)`\n\n```md\n[b](b.md)\n```\n~~~\n[c](c.md)\n```\n~~~\n[d](d.md)\n"
     assert links(text) == [(10, "d.md")]
+
+
+@pytest.mark.parametrize("text", [
+    "Run `x =\na[0][1]` now.",
+    "Run `x =\n[a](a.md)` now.",
+    "> Run `x =\n> a[0][1]` now.",
+    "> ```\n> a[0][1]\n> [a](a.md)\n> [g]: g.md\n> ```",
+    "> > ~~~\n> > a[0][1]\n> > ~~~",
+    "- > ```\n  > a[0][1]\n  > ```",
+    "> - ```\n>   a[0][1]\n>   ```",
+])
+def test_wrapped_and_quoted_code_holds_no_links(links, text):
+    assert links(text) == []
+
+
+@pytest.mark.parametrize("text, line", [
+    ("> ```\n> x\n\n[a](a.md)", 4),  # the block ends with the quote
+    ("> ```\n> x\n> ```\n> [a](a.md)", 4),
+    ("```\n> ```\n```\n[a](a.md)", 4),  # a quoted fence inside code closes nothing
+    ("- a ` tick\n- [a](a.md) ` tick", 2),  # code ends with its list item,
+    ("a ` tick\n> [a](a.md) ` tick", 2),  # where a quote starts,
+    ("> a ` tick\n>\n> [a](a.md) ` tick", 3),  # with a quoted blank line,
+    ("| ` |\n| [a](a.md) ` |", 2),  # and with its table row
+    ("a \\` tick\n[a](a.md) ` tick", 2),  # a backtick after a backslash opens nothing
+])
+def test_links_beside_code_are_still_found(links, text, line):
+    assert links(text) == [(line, "a.md")]

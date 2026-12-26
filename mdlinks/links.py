@@ -10,7 +10,10 @@ from collections.abc import Iterator
 FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
 # The markers of the list items that start on a line, such as `- ` or `1. - `.
 ITEM = re.compile(r"(?: *(?:[-+*]|\d{1,9}[.)]) {1,4}(?! ))+")
-CODE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
+# A backslash before a backtick or another one, or else code, which may be wrapped over lines.
+CODE = re.compile(r"(\\[\\`])|(?<!`)(`+)(?!`).+?(?<!`)\2(?!`)", re.S)
+# The `>` of the quotes that a line is in.
+QUOTE = re.compile(r"(?: *> ?)*")
 # What stands in the round brackets: <a file> or a name that may hold a pair of brackets, and perhaps a title.
 INLINE = re.compile(r"""\]\(\s*(?:<([^<>]*)>|((?:[^\s()<>]|\([^\s()<>]*\))+))(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)""")
 
@@ -38,20 +41,34 @@ EMPHASIS = re.compile(r"(?<!\w)(_+)(?=[^\s_])(.+?)(?<=[^\s_])\1(?!\w)")
 def without_fences(text: str) -> Iterator[tuple[int, str]]:
     """Each line with its number, but for blocks of code between fences."""
     fence = ""
+    quotes = 0  # how many quotes the fence was opened in
     column = 0  # where the text of the list item starts that the fence was opened on, or 0
     for number, line in enumerate(text.split("\n"), 1):
         wide = line.expandtabs(4)
-        # A block in a list item ends with the item, also if it has no closing fence.
-        if fence and wide.strip() and wide[:column].strip(" "):
-            fence = ""
         if fence:
-            mark = FENCE.match(wide[column:])
+            marks = list(re.finditer(r" *> ?", QUOTE.match(wide)[0]))[:quotes]
+            inside = wide[marks[-1].end() if marks else 0:]
+            # A block in a quote or a list item ends with it, also if it has no closing fence.
+            if len(marks) < quotes or inside.strip() and inside[:column].strip(" "):
+                fence = ""
+        if fence:
+            mark = FENCE.match(inside[column:])
             if mark and mark[1].startswith(fence) and not mark[2].strip():
                 fence = ""
             continue
-        item = ITEM.match(wide)
-        column = item.end() if item else 0
-        mark = FENCE.match(wide[column:])
+        # Quotes and list items may stand inside one another.
+        start = quoted = quotes = 0
+        while True:
+            item, quote = ITEM.match(wide, start), QUOTE.match(wide, start)
+            if quote[0]:
+                quotes += quote[0].count(">")
+                start = quoted = quote.end()
+            elif item:
+                start = item.end()
+            else:
+                break
+        column = start - quoted
+        mark = FENCE.match(wide[start:])
         if mark and not (mark[1][0] == "`" and "`" in mark[2]):
             fence = mark[1]
         else:
@@ -114,20 +131,41 @@ def paragraphs(lines: list[tuple[int, str]], taken: set[int]) -> Iterator[list[t
         yield run
 
 
-def hidden(line: str) -> str:
-    """A line with whatever can't hold a reference blotted out, each character by another one."""
+def without_code(lines: list[tuple[int, str]]) -> dict[int, str]:
+    """Each line that isn't blank, by its number, with its code blotted out, each character by another one."""
     def blot(m: re.Match[str]) -> str:
-        return "\1" * len(m[0])
+        return m[1] or re.sub(r"[^\n]", "\1", m[0])
 
-    line = CODE.sub(blot, line)
+    blocks: list[list[tuple[int, str]]] = []
+    for run in paragraphs(lines, set()):
+        depth = 0
+        for index, (number, line) in enumerate(run):
+            quotes = QUOTE.match(line)[0].count(">")
+            # Code doesn't reach into another list item, table row or deeper quote.
+            if not index or quotes > depth or ITEM.match(line) or line.lstrip().startswith("|"):
+                blocks.append([])
+                depth = quotes
+            blocks[-1].append((number, line))
+            if not QUOTE.sub("", line, count=1).strip():
+                depth = -1  # a blank line in a quote ends the code too
+    shown: dict[int, str] = {}
+    for block in blocks:
+        blotted = CODE.sub(blot, "\n".join(line for _, line in block))
+        shown.update(zip((number for number, _ in block), blotted.split("\n")))
+    return shown
+
+
+def hidden(line: str) -> str:
+    """A line without code, with whatever else can't hold a reference blotted out in the same way."""
     line = INLINE.sub(lambda m: "]" + "\1" * (len(m[0]) - 1), line)
-    return AUTOLINK.sub(blot, line)
+    return AUTOLINK.sub(lambda m: "\1" * len(m[0]), line)
 
 
-def missing_references(run: list[tuple[int, str]], names: set[str]) -> Iterator[Found]:
+def missing_references(run: list[tuple[int, str]], code: dict[int, str], names: set[str]) -> Iterator[Found]:
     """The uses in a paragraph of names that have no target."""
-    written = "\n".join(line for _, line in run)
-    shown = "\n".join(hidden(line) for _, line in run)
+    # Spaces in place of the quote marks, which are no part of a name that is wrapped.
+    written = "\n".join(QUOTE.sub(lambda m: " " * len(m[0]), line, count=1) for _, line in run)
+    shown = "\n".join(hidden(code[number]) for number, _ in run)
     starts = [0]
     for _, line in run:
         starts.append(starts[-1] + len(line) + 1)
@@ -149,7 +187,7 @@ def missing_references(run: list[tuple[int, str]], names: set[str]) -> Iterator[
                 label = written[use.start(1):use.end(1)] or text
                 if label.strip() and not label.startswith("^") and normalised(label) not in names:
                     at = bisect.bisect_right(starts, i) - 1
-                    yield run[at][0], i - starts[at], NoReference("[" + label.replace("\n", " ") + "]")
+                    yield run[at][0], i - starts[at], NoReference("[" + re.sub(r" *\n *", " ", label) + "]")
                 i = use.end() - 1
         i += 1
 
@@ -161,14 +199,15 @@ def find(text: str) -> Iterator[tuple[int, str]]:
     """
     lines = list(without_fences(text))
     names, found, taken = definitions(lines)
+    code = without_code(lines)
     for number, line in lines:
         if number in taken:
             continue
-        shown = CODE.sub(lambda m: " " * len(m[0]), line)
+        shown = code.get(number, line).replace("\1", " ")
         for link in INLINE.finditer(shown):
             found.append((number, link.start(), link[1] if link[1] is not None else link[2]))
     for run in paragraphs(lines, taken):
-        found += missing_references(run, names)
+        found += missing_references(run, code, names)
     for number, _, link in sorted(found, key=lambda f: f[:2]):
         yield number, link
 

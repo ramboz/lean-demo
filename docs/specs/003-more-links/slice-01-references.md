@@ -27,3 +27,7 @@ Which rare forms are left out on purpose: [ADR-0009](../../decisions/adr-0009-wh
 - The lines that ADR-0009 leaves out (indented, quoted, a title with its own quote mark) still make their name known, so that uses of it aren't
   reported. Their targets aren't checked.
 - A target may stand on the line after `[name]:`. The line reported is then the target's.
+- Code may be wrapped over lines. It ends at a blank line (also a quoted one), a list item, a table row and where a quote starts. Inline links follow
+  the same rule as references.
+- A wrapped use is reported on the line where its first pair of brackets closes.
+- Nobody has reviewed the corrections that followed the refused try.

@@ -71,3 +71,13 @@ def test_brackets_in_the_target_of_a_link(lines):
 @pytest.mark.parametrize("definition", ["> [g]: x.md", "    [g]: x.md", '[g]: x.md "say "hi""'])
 def test_a_line_that_is_left_out_still_gives_the_name(lines, definition):
     assert lines(f"[a][g]\n\n{definition}\n") == []
+
+
+@pytest.mark.parametrize("use, line", [("> [x][the\n> guide]", 1), ("> [the\n> guide][]", 2), ("> > [x][the\n> > guide]", 1)])
+def test_a_name_wrapped_inside_a_quote(tmp_path, capsys, use, line):
+    (tmp_path / "guide.md").write_text("", encoding="utf-8")
+    (tmp_path / "index.md").write_text(use + "\n\n[the guide]: guide.md\n", encoding="utf-8")
+    assert main([str(tmp_path)]) == 0
+    (tmp_path / "index.md").write_text(use + "\n", encoding="utf-8")
+    assert main([str(tmp_path)]) == 1
+    assert capsys.readouterr().out == f"index.md:{line}: [the guide]: no such reference\n"
