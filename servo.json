@@ -1,15 +1,15 @@
 {
-  "setup": "python3 -I -m venv .venv && .venv/bin/python -I -m pip install -q pytest ruff==0.15.17",
+  "setup": "python3 -I -m venv .venv && .venv/bin/python -I -m pip install -q -e . pytest ruff==0.15.17",
   "checks": {
-    "unit": ".venv/bin/python -m pytest -q tests",
+    "unit": ".venv/bin/pytest -q tests",
     "lint": ".venv/bin/ruff check ."
   },
-  "run_tests": ".venv/bin/python -m pytest -q --junitxml={report} {files}",
+  "run_tests": ".venv/bin/pytest -q --junitxml={report} {files}",
   "owner_files": [
     "servo.json", "hopper.json", "acceptance/**", ".github/**",
     "pyproject.toml", "setup.py", ".venv/**", "ruff.toml", ".ruff.toml",
     "conftest.py", "pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml", "setup.cfg", "tox.ini",
-    "sitecustomize.py", "pytest.py", "pytest/**"
+    "**/sitecustomize.py", "**/*.dist-info/**", "**/*.egg-info/**", "pytest.py", "pytest/**"
   ],
   "docs": ["docs/**"],
   "tests": ["tests/**"],
