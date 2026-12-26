@@ -7,7 +7,7 @@
   "run_tests": ".venv/bin/python -m pytest -q --junitxml={report} {files}",
   "owner_files": [
     "servo.json", "hopper.json", "acceptance/**", ".github/**",
-    "pyproject.toml", "ruff.toml", ".ruff.toml",
+    "pyproject.toml", "setup.py", ".venv/**", "ruff.toml", ".ruff.toml",
     "conftest.py", "pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml", "setup.cfg", "tox.ini",
     "sitecustomize.py", "pytest.py", "pytest/**"
   ],
