@@ -25,3 +25,6 @@ Which rare forms are left out on purpose: [ADR-0009](../../decisions/adr-0009-wh
   that name is reported as `no such reference`. The ADR speaks only of the missed target. If uses should stay quiet, that needs the owner's word.
 - The target may stand on the line after `[name]:`. A text that began on an earlier line still counts for `…][name]`, but not for `…][]`.
 - `headings.py` still drops the `[ref]` of `[text][ref]` from an anchor, also when no line gives `ref` a target.
+- A target line may start a list item. An item nested so deep that its line starts with four or more spaces is indented more than ADR-0009 reads.
+- A title over several lines ends the search at a blank line, a fence, or a line that starts a heading, quote or list item.
+- `[a][name](x.md)` is the link `[name](x.md)` after plain `[a]` if no line gives `name`, and a use of `name` if one does.
