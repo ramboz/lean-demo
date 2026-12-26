@@ -19,12 +19,15 @@ It needs Python 3.9 or newer and nothing else. To have a `mdlinks` command, run 
 - A link is followed from the file it stands in. One that starts with `/` is followed from the folder you gave.
 - `%` and two hex digits in a link stand for a character, as on GitHub: `my%20notes.md` is the file `my notes.md`.
 - Links with a scheme, such as `https://…` and `mailto:…`, are not looked at. mdlinks never uses the network.
-- The part after `#` has to be the anchor of a heading in the Markdown file that the link points to, or in its own file if nothing stands before the
+- The part after `#` has to be an anchor in the Markdown file that the link points to, or in its own file if nothing stands before the
   `#`. It may be encoded with `%`, and otherwise has to match exactly. `#` alone and `#top` are always fine. For a folder or another kind of file, such
   as `tool.py#L10`, only the file or folder has to be there.
 - A heading is a line that starts with one to six `#` and a space. Its anchor is made as on GitHub: the text as it is shown, in lower case, with only
-  letters, digits, `-` and `_`, and a `-` for each space. `## What's new?` has the anchor `whats-new`. Underlined headings, the numbers of repeated
-  headings and anchors written in HTML are not known yet.
+  letters, digits, `-` and `_`, and a `-` for each space. `## What's new?` has the anchor `whats-new`. If that anchor
+  is taken, it gets the first number that is free: `usage`, `usage-1`, `usage-2`.
+- One line of text with a line of only `=` or only `-` below it is a heading too. Two or more lines of text above such a line are not seen as one.
+- `<a id="old-name"></a>` and `<a name="old-name">` give the anchor `old-name`, but not in code or in a comment.
+- A block at the very top of a file between two lines `---` holds settings, and gives no anchors.
 
 ## JSON
 

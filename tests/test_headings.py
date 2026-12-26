@@ -99,3 +99,128 @@ def test_what_is_in_a_fence_of_a_list_item_is_code():
     text = "- ```sh\n  # comment\n  - ```\n      ```\n  [x](gone.md)\n  ```\n[y](there.md)\n"
     assert anchors(text) == set()
     assert list(find(text)) == [(7, "there.md")]
+
+
+@pytest.mark.parametrize("text, found", [
+    ("## Usage\n## Usage\n## Usage\n", {"usage", "usage-1", "usage-2"}),
+    ("## Usage\n## Usage 1\n## Usage\n", {"usage", "usage-1", "usage-2"}),
+    ("## Usage\n## Usage\n## Usage 1\n", {"usage", "usage-1", "usage-1-1"}),
+    ("Usage\n===\n## Usage 1\nUsage\n---\n", {"usage", "usage-1", "usage-2"}),
+    ('<a id="usage"></a>\n\n## Usage\n', {"usage"}),
+])
+def test_a_repeated_heading_has_a_number(text, found):
+    assert anchors(text) == found
+
+
+@pytest.mark.parametrize("before", [
+    "", "Text.\n\n", "# One\n", "One\n===\n", "Text.\n\n---\n", "```\ncode\n```\n", "- ```\n  code\n", "> ```\n> code\n> ```\n"])
+@pytest.mark.parametrize("line", ["=", "---", "   -----  "])
+def test_an_underlined_heading(before, line):
+    assert anchors(f"{before}The *guide* #\n{line}\nText.\n") - {"one"} == {"the-guide-"}
+
+
+@pytest.mark.parametrize("text", [
+    "Text.\n\n---\n", "---\n---\n---\n", "One\nTwo\n---\n", "One\nTwo\nThree\n===\n",
+    "- One\n---\n", "* One\n---\n", "+ One\n---\n", "1. One\n---\n", "2) One\n---\n", "- One\nTwo\n---\n",
+    "> One\n---\n", "> One\nTwo\n---\n", "___\n---\n",
+    "One\n- - -\n", "One\n--=\n", "One\n    ---\n", "    One\n---\n", "One\n```\n```\n---\n", "```\nOne\n---\n```\n",
+])
+def test_what_is_no_underlined_heading(text):
+    assert anchors(text) == set()
+
+
+def test_a_hash_heading_above_a_rule_counts_once():
+    assert anchors("# One\n---\n") == {"one"}
+
+
+def test_an_underlined_heading_in_a_list_item():
+    assert anchors("1.  a\n\n    One\n    ---\n") == {"one"}
+
+
+@pytest.mark.parametrize("text, found", [
+    ("---\ntitle: Guide\n---\n# One\n", {"one"}),
+    ("---\ntitle: Guide\n---\nOne\n===\n", {"one"}),
+    ("--- \n# comment\n\ntext: |\n  ```\n  <a id=\"x\">\n---\n# One\n", {"one"}),
+    ("---\n---\n# One\n", {"one"}),
+    ("---\n# One\n", {"one"}),  # never closed, so a rule
+    ("\n---\nOne\n---\n", {"one"}),  # not at the very top
+])
+def test_settings_at_the_top(text, found):
+    assert anchors(text) == found
+
+
+def test_links_in_the_settings_are_still_followed():
+    assert list(find("---\nsee: '[x](x.md)'\n---\n")) == [(2, "x.md")]
+
+
+@pytest.mark.parametrize("text, found", [
+    ('<a id="old-name"></a>', {"old-name"}),
+    ('Text <a name="Old">here</a> <A class="b" ID=\'c\'/>', {"Old", "c"}),
+    ('<a href="x>y" id=one name="two">', {"one", "two"}),
+    ('## <a id="x"></a>One', {"x", "one"}),
+    ('<a id="a&amp;b">', {"a&b"}),
+    ('`<` <a id="x"> `>`', {"x"}),
+])
+def test_an_anchor_by_hand(text, found):
+    assert anchors(text) == found
+
+
+@pytest.mark.parametrize("text", [
+    '`<a id="x">`', '``a ` <a id="x">``', '```\n<a id="x">\n```', '- ```\n  <a id="x">\n  ```',
+    '> ```html\n> <a id="x">\n> ```', '> - ```\n>   <a id="x">\n>   ```', '- > ```\n  > <a id="x">\n  > ```',
+    '10. a\n\n    ```html\n    <a id="x">\n    ```', '- a\n  - b\n\n     ```\n    <a id="x">\n     ```',
+    '\\<a id="x">', '<!-- <a id="x"> -->', '<abbr id="x">', '<a data-id="x">', '<a title=" id=\'x\'">',
+])
+def test_what_is_no_anchor_by_hand(text):
+    assert anchors(text) == set()
+
+
+@pytest.mark.parametrize("block", [
+    "> ```\n> # no\n> ```\n", "> ```\n> never closed\n", "> ~~~\n>\n> no\n", "    ```\n    # no\n    ```\n",
+    "    ```\n    never closed\n", "- > ```\n  > never closed\n",
+])
+def test_code_in_a_quote_or_deep_in_a_list_ends_with_it(block):
+    assert anchors(block + "## One\n") == {"one"}
+    assert list(find(block + "[x](x.md)\n")) == [(block.count("\n") + 1, "x.md")]
+
+
+@pytest.mark.parametrize("text, line", [
+    ("- a\n  - b\n\n    ```\n    never closed\n  - [x](x.md)\n", 6),
+    ("- a\n  - b\n\n    ```\n    never closed\n  [x](x.md)\n", 6),
+    ("- a\n  - b\n\n       ```\n    [y](y.md)\n   [x](x.md)\n", 6),
+    ("> - a\n>   - b\n>\n>     ```\n>     never closed\n>   - [x](x.md)\n", 6),
+    ("10. a\nlazy\n\n    ```\n    [y](y.md)\n\n    ```\n[x](x.md)\n", 8),
+    ("10. a\nlazy\n    ```\n    [y](y.md)\n   [x](x.md)\n", 5),
+    ("10.\n    ```\n    [y](y.md)\n   [x](x.md)\n", 4),
+    ("- a\n\nText.\n\n    ```\n    [x](x.md)\n", 6),  # in no list, so only indented
+    ("* * *\n\n    ```\n    [x](x.md)\n", 4),
+    ("One\n-\n\n    ```\n    [x](x.md)\n", 5),
+])
+def test_a_fence_ends_with_the_list_item_that_it_is_in(text, line):
+    assert list(find(text)) == [(line, "x.md")]
+
+
+@pytest.mark.parametrize("text, found", [
+    ('<!--\n<a id="old"></a>\n-->\n', set()),
+    ('<!-- a\n\n<a id="old"></a>\n\n# Old\n\nOld\n---\n--> <a id="x">\n# One\n', {"x", "one"}),
+    ('<!--\n```\n-->\n# One\n', {"one"}),
+    ('```\n<!--\n```\n# One\n', {"one"}),
+    ('- <!--\n  <a id="old">\n\n# One\n', {"one"}),  # ends with the item
+    ('> <!--\n> <a id="old">\n> -->\n> <a id="x">\n', {"x"}),
+    ('<!--\n<a id="old">\n', set()),  # never closed
+    ('Text <!-- a\n<a id="old">\n--> <a id="x">\n', {"x"}),
+    ('Text <!-- a\n\n<a id="x">\n\n-->\n', {"x"}),  # a comment inside a text ends with it, so this is none
+    ('`<!--`\n<a id="x">\n`-->`\n', {"x"}),
+    ('<!-- a -->\n<a id="x">\n<!-- b -->\n', {"x"}),
+    ('Text `a\n<a id="old">` b\n', set()),
+    ('A ` mark\n\n<a id="x">\n\nA ` mark\n', {"x"}),
+    ('- A ` mark\n- <a id="x">\n- A ` mark\n', {"x"}),
+    ('Text <a\n  class="b"\n  id="x">here</a>\n', {"x"}),
+    ('> Text <a\n> id="x">here</a>\n', {"x"}),
+])
+def test_comments_and_tags_over_several_lines(text, found):
+    assert anchors(text) == found
+
+
+def test_links_in_a_comment_are_still_followed():
+    assert list(find("<!--\n[x](x.md)\n-->\n")) == [(2, "x.md")]
