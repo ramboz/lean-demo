@@ -56,7 +56,7 @@ def test_anchors(heading, anchor):
 
 def test_encoded_or_exact(run):
     text = "# Über uns\n# Install\n[a](#%C3%BCber-uns)\n[b](#Install)\n[c](#%FF)\n"
-    assert run({"a.md": text}) == (1, ["a.md:4: #Install: no such heading", "a.md:5: #%FF: no such heading"])
+    assert run({"a.md": text}) == (1, ["a.md:5: #%FF: no such heading"])
 
 
 def test_only_the_file_has_to_be_there(tmp_path, run):
