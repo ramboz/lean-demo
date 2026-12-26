@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 tests: acceptance/test_002_01.py
 ---
 
@@ -28,3 +28,9 @@ The part of a link after `#` names a heading of the file it points to, or of its
 
 4. The part after `#` may be encoded: `#%C3%BCber-uns` is `#über-uns`. Apart from that it has to be the anchor exactly: `#Install` is broken for `## Install`.
 5. `#` with nothing after it, and `#top`, are always fine. For a folder or a file that isn't Markdown, as in `tool.py#L10`, only the file or folder has to be there.
+
+## Notes
+
+- `anchors()` in `mdlinks/links.py` returns a set. The numbers of repeated headings (002-02) need the headings in their order.
+- `[text][label]` in a heading counts as `text` if `label` is defined in the file. 003-01 can share that pattern for definitions.
+- Not handled, as no criterion asks for it: a `# ` line inside an HTML comment or front matter still counts as a heading.
