@@ -81,7 +81,7 @@ def test_headings_after_what_opens_no_comment(broken, before):
     ("## The `max_size` option", "the-max_size-option"),
     ("## See [the **guide**](guide.md)", "see-the-guide"),
     ("## A [b](b_(c).md) d", "a-b-d"),
-    ("## A [b][ref] d", "a-b-d"),
+    ("## A [b][ref] d\n\n[ref]: x.md", "a-b-d"),
     ("## [![badge](b.png)](x.md) Name", "-name"),
     ("## _Very_ __important__ max_size_", "very-important-max_size_"),
     ("## `_init_` and `<T>` &amp;", "_init_-and-t-"),
