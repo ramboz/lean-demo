@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 tests: acceptance/test_003_01.py
 ---
 
@@ -17,3 +17,10 @@ Markdown can keep a target apart from the text: `[the guide][guide]` in a senten
 4. Names are the same if they differ only in letter case or in the amount of space between words: `[x][The  Guide]` finds `[the guide]: guide.md`.
 5. `[nope]` alone is ordinary text and never reported. So are footnotes: `[^1]`, `[text][^1]` and `[^1]: See there`.
 6. In code, nothing of this is looked at: `` `a[0][1]` `` and what stands between fences.
+
+## Notes
+
+- `links.targets` yields what has to be followed, with the lines `[name]: target`; `links.references` yields the names without such a line. Each gives
+  the place in the line, to sort by.
+- Any line that starts with `[name]:` counts as giving the name, also indented or with its target on the next line. Only a whole line with a target is
+  checked, so a target on the next line isn't.
