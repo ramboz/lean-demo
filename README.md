@@ -1,6 +1,6 @@
 # mdlinks
 
-Checks the local links in a folder of Markdown files: is the file that a link points to there?
+Checks the local links in a folder of Markdown files: are the file and the heading that a link points to there?
 
 ```
 $ python3 -m mdlinks docs
@@ -18,7 +18,11 @@ It needs Python 3.9 or newer and nothing else. To have a `mdlinks` command, run 
 - A link is followed from the file it stands in. One that starts with `/` is followed from the folder you gave.
 - In a link, `%` and two hex digits stand for a character: `my%20notes.md` is the file `my notes.md`, and `%23` is a `#` in the name.
 - Links with a scheme, such as `https://…` and `mailto:…`, are not looked at. mdlinks never uses the network.
-- The part after `#` is not looked at yet.
+- The part after `#` names a heading of the file that the link points to, or of its own file if nothing stands before the `#`. If there is
+  none, the problem is `no such heading`. A heading is a line that starts with one to six `#` and a space.
+- The anchor of a heading is made as on GitHub: the text as a reader sees it, in lower case, only its letters, digits, spaces, `-` and `_`,
+  and a `-` for each space. `## Set-up & tools` is `#set-up--tools`.
+- `#` alone and `#top` are always fine. For a folder, or a file that isn't Markdown, as in `tool.py#L10`, the part after `#` isn't looked at.
 
 ## Exit codes
 

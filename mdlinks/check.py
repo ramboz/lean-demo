@@ -3,11 +3,14 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Iterator
+import stat
+from collections.abc import Callable, Iterator
+from functools import lru_cache
 from pathlib import Path
 from typing import NamedTuple, Optional
 from urllib.parse import unquote
 
+from .headings import anchors
 from .links import find
 
 SUFFIXES = (".md", ".markdown")
@@ -55,31 +58,42 @@ def markdown_files(folder: Path) -> tuple[list[str], list[Problem]]:
     return sorted(found), closed
 
 
-def check_link(folder: Path, path: str, line: int, link: str) -> Optional[Problem]:
+def check_link(folder: Path, path: str, line: int, link: str, anchors_of: Callable[[Path], set[str]]) -> Optional[Problem]:
     """What is wrong with one link in the file `path`, or None."""
     if SCHEME.match(link):
         return None
-    target = unquote(link.partition("#")[0])  # after the split: %23 is a # in the name
+    name, _, fragment = link.partition("#")  # split first: %23 is a # in the name
+    target, fragment = unquote(name), unquote(fragment)
     if not target:
-        return None
-    start = folder if target.startswith("/") else (folder / path).parent
+        if not fragment:
+            return None
+        file = folder / path
+    else:
+        start = folder if target.startswith("/") else (folder / path).parent
+        file = start / target.lstrip("/")
     try:
-        os.stat(start / target.lstrip("/"))
+        mode = os.stat(file).st_mode
     except (FileNotFoundError, NotADirectoryError, ValueError):  # ValueError: %00, which no name can hold
         return Problem(path, line, link, "no such file")
     except OSError as e:
         return Problem(path, line, link, e.strerror, unknown=True)
-    return None
+    if fragment in ("", "top") or not stat.S_ISREG(mode) or not file.name.lower().endswith(SUFFIXES):
+        return None
+    try:
+        found = anchors_of(file)
+    except Unreadable as e:
+        return Problem(path, line, link, str(e), unknown=True)
+    return None if fragment in found else Problem(path, line, link, "no such heading")
 
 
-def check_file(folder: Path, path: str) -> Iterator[Problem]:
+def check_file(folder: Path, path: str, anchors_of: Callable[[Path], set[str]]) -> Iterator[Problem]:
     try:
         text = read(folder / path)
     except Unreadable as e:
         yield Problem(path, None, None, str(e), unknown=True)
         return
     for line, link in find(text):
-        problem = check_link(folder, path, line, link)
+        problem = check_link(folder, path, line, link, anchors_of)
         if problem:
             yield problem
 
@@ -87,6 +101,7 @@ def check_file(folder: Path, path: str) -> Iterator[Problem]:
 def check(folder: Path) -> tuple[int, list[Problem]]:
     """How many Markdown files there are in a folder, and what is wrong with them, sorted by file."""
     files, problems = markdown_files(folder)
+    anchors_of = lru_cache(maxsize=None)(lambda file: anchors(read(file)))  # each file is read for them once
     for path in files:
-        problems += check_file(folder, path)
+        problems += check_file(folder, path, anchors_of)
     return len(files), sorted(problems, key=lambda p: p.path)
