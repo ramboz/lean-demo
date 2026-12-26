@@ -17,3 +17,5 @@ Markdown can keep a target apart from the text: `[the guide][guide]` in a senten
 4. Names are the same if they differ only in letter case or in the amount of space between words: `[x][The  Guide]` finds `[the guide]: guide.md`.
 5. `[nope]` alone is ordinary text and never reported. So are footnotes: `[^1]`, `[text][^1]` and `[^1]: See there`.
 6. In code, nothing of this is looked at: `` `a[0][1]` `` and what stands between fences.
+
+Which rare forms are left out on purpose: [ADR-0009](../../decisions/adr-0009-what-of-markdown-is-read.md).
