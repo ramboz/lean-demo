@@ -47,6 +47,21 @@ $ python3 -m mdlinks --json docs
 `line` is a number, the others are texts. What could not be checked is in the array too, with a `problem` that starts with `unknown: `. If it is about
 a whole file or folder, `line` and `link` are `null`. Letters outside ASCII are written as `\u` escapes, which any JSON reader turns back.
 
+## Summary
+
+With `--summary`, one line more says how much was looked at. It goes to stderr, so stdout holds only the problems, also with `--json`. The exit codes
+are the same.
+
+```
+$ python3 -m mdlinks --summary docs
+guide.md:3: setup.md: no such file
+4 links in 2 files, 1 broken
+```
+
+Links with a scheme and links in code don't count. A link that is there twice counts twice. `[guide]: guide.md` counts as one, however often the name is
+used, and so does each use of a name without such a line. If something could not be checked, the line ends with the number of those problems, files and
+folders included: `4 links in 2 files, 1 broken, 1 unknown`.
+
 ## Exit codes
 
 | Code | Meaning |
