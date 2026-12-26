@@ -41,5 +41,5 @@ def anchor(heading: str) -> str:
 
 
 def anchors(text: str) -> set[str]:
-    found = (HEADING.match(line) for _, line in without_fences(text))
+    found = (HEADING.match(line) for _, line in without_fences(text, comments=True))
     return {anchor(m[1]) for m in found if m}

@@ -45,6 +45,32 @@ def test_fences_in_lists_and_quotes(broken, fenced):
     assert missing(broken, f"{fenced}\n\n## Yes", "yes", "no") == ["no"]
 
 
+@pytest.mark.parametrize("commented", [
+    "<!--\n## No\n-->",
+    "   <!-- old:\n## No\nend -->",
+    "- <!--\n  # No\n  -->",
+    "> <!--\n> # No\n> -->",
+    "<!--\n## No",  # never closed: it hides the rest, but for what follows here
+])
+def test_headings_in_a_comment(broken, commented):
+    end = "" if commented.endswith("No") else "\n## Yes"
+    assert missing(broken, commented + end, "no", *(["yes"] if end else [])) == ["no"]
+
+
+@pytest.mark.parametrize("before", [
+    "<!-- one line -->",
+    "<!-->",
+    "text <!--",  # inside a paragraph, which the heading ends
+    "`<!--`",
+    "```\n<!--\n```",
+    "<!--\n```\n-->",
+    "> <!--",  # the comment ends with its quote
+    "- <!--",  # or with its list item
+])
+def test_headings_after_what_opens_no_comment(broken, before):
+    assert missing(broken, f"{before}\n## Yes", "yes") == []
+
+
 @pytest.mark.parametrize("heading, anchor", [
     ("## Getting started", "getting-started"),
     ("# What's new?", "whats-new"),
