@@ -47,6 +47,21 @@ What is unknown is in the array too, and its `problem` starts with `unknown: `. 
 are `null`. Letters outside ASCII are written as `\u…` escapes, which every JSON reader turns back. The exit codes are the same as without
 `--json`. If the folder isn't there, or an option is wrong, nothing is printed to stdout.
 
+## Summary
+
+`mdlinks --summary docs` also says how much was looked at, in one line after the problems:
+
+```
+4 links in 2 files, 1 broken
+```
+
+The files are the Markdown files. The links are the links and images in them that are checked: those with a scheme and those in code don't count,
+and one that is there twice counts twice. A line such as `[guide]: guide.md` counts as one, its uses don't; each use of a name without such a line
+counts. What is unknown is named at the end, as in `3 links in 2 files, 0 broken, 1 link unknown, 1 file or folder unknown`. The links of a file
+that can't be read are not counted.
+
+The line goes to stderr, so stdout holds the same with and without `--summary`, also with `--json`. The exit code is the same too.
+
 ## Exit codes
 
 | Code | Meaning |

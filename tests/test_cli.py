@@ -1,8 +1,12 @@
 import io
 import json
+import subprocess
 import sys
+from pathlib import Path
 
 from mdlinks.cli import main
+
+ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_fine(tmp_path, capsys):
@@ -77,3 +81,61 @@ def test_json_without_markdown_files(tmp_path, capsys):
     assert main(["--json", str(tmp_path)]) == 2
     out, err = capsys.readouterr()
     assert out == "[]\n" and "no Markdown files" in err
+
+
+def test_summary_after_the_problems(tmp_path, capsys):
+    (tmp_path / "a.md").write_text("[b](b.md) [gone](gone.md)\n")
+    (tmp_path / "b.md").write_text("[a](a.md)\n![a](a.md)\n")
+    assert main(["--summary", str(tmp_path)]) == 1
+    assert capsys.readouterr() == ("a.md:1: gone.md: no such file\n", "4 links in 2 files, 1 broken\n")
+
+
+def test_summary_comes_last_when_both_streams_are_one(tmp_path):
+    (tmp_path / "a.md").write_text("[b](b.md)")
+    done = subprocess.run([sys.executable, "-m", "mdlinks", "--summary", str(tmp_path)], cwd=ROOT,
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    assert done.stdout.decode().splitlines() == ["a.md:1: b.md: no such file", "1 link in 1 file, 1 broken"]
+
+
+def test_summary_of_one_and_of_none(tmp_path, capsys):
+    (tmp_path / "a.md").write_text("[a](a.md)")
+    assert main(["--summary", str(tmp_path)]) == 0
+    assert capsys.readouterr() == ("", "1 link in 1 file, 0 broken\n")
+    (tmp_path / "a.md").write_text("no links")
+    main(["--summary", str(tmp_path)])
+    assert capsys.readouterr().err == "0 links in 1 file, 0 broken\n"
+
+
+def test_summary_counts_the_links_that_are_checked(tmp_path, capsys):
+    (tmp_path / "a.md").write_text(
+        "[w](https://example.com/) [m](mailto:a) [n](//host/x) `[c](c.md)`\n"
+        "```\n[c](c.md)\n```\n"
+        "[a](a.md) [a](a.md) ![i](a.md) [top](#)\n"
+        "[g][guide] [guide][] [x][nope] [nope][]\n\n"
+        "[guide]: a.md\n[web]: https://example.com/\n")
+    main(["--summary", str(tmp_path)])
+    assert capsys.readouterr().err == "7 links in 1 file, 2 broken\n"
+
+
+def test_summary_names_what_is_unknown_apart(tmp_path, capsys):
+    (tmp_path / "a.md").write_text("[o](old.md#x) [b](b.md)")
+    (tmp_path / "old.md").write_bytes(b"\xe9")
+    assert main(["--summary", str(tmp_path)]) == 2
+    assert capsys.readouterr().err == "2 links in 2 files, 1 broken, 1 link unknown, 1 file or folder unknown\n"
+    (tmp_path / "a.md").write_text("[o](old.md#x) [p](old.md#y)")
+    (tmp_path / "older.md").write_bytes(b"\xe9")
+    main(["--summary", str(tmp_path)])
+    assert capsys.readouterr().err == "2 links in 3 files, 0 broken, 2 links unknown, 2 files or folders unknown\n"
+
+
+def test_summary_with_json(tmp_path, capsys):
+    (tmp_path / "a.md").write_text("[a](a.md)")
+    assert main(["--json", "--summary", str(tmp_path)]) == 0
+    assert capsys.readouterr() == ("[]\n", "1 link in 1 file, 0 broken\n")
+
+
+def test_summary_without_markdown_files_or_folder(tmp_path, capsys):
+    assert main(["--summary", str(tmp_path)]) == 2
+    assert capsys.readouterr().err.startswith("0 links in 0 files, 0 broken\n")
+    assert main(["--summary", str(tmp_path / "no")]) == 2
+    assert capsys.readouterr().err == f"mdlinks: {tmp_path / 'no'} is not a folder\n"
