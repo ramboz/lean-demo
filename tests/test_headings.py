@@ -99,3 +99,62 @@ def test_what_is_in_a_fence_of_a_list_item_is_code():
     text = "- ```sh\n  # comment\n  - ```\n      ```\n  [x](gone.md)\n  ```\n[y](there.md)\n"
     assert anchors(text) == set()
     assert list(find(text)) == [(7, "there.md")]
+
+
+@pytest.mark.parametrize("text, found", [
+    ("## Usage\n## Usage\n## Usage", {"usage", "usage-1", "usage-2"}),
+    ("## Usage\n## Usage 1\n## Usage", {"usage", "usage-1", "usage-2"}),
+    ("## Usage\n## Usage\n## Usage 1", {"usage", "usage-1", "usage-1-1"}),
+])
+def test_repeated_headings_are_numbered(text, found):
+    assert anchors(text) == found
+
+
+@pytest.mark.parametrize("text, found", [
+    ("Title\n=", {"title"}),
+    ("Title\n  ---  ", {"title"}),
+    ("a\n\nTitle ##\n---", {"title-"}),
+    ("# A\nB\n---", {"a", "b"}),
+    ("A\n===\nB\n---", {"a", "b"}),
+    ("```\n```\nTitle\n---", {"title"}),
+    ("Title\n---\n## Title\nTitle\n===", {"title", "title-1", "title-2"}),
+    ("One\nTwo\n---", set()),
+    ("One\nTwo\nThree\n===", set()),
+    ("- item\n---", set()),
+    ("1. item\n---", set()),
+    ("> quote\n---", set()),
+    ("- item\nlazy\n---", set()),
+    ("***\n---", set()),
+    ("[g]: guide.md\n---", set()),
+    ("    code\n---", set()),
+    ("Title\n\n---", set()),
+    ("Title\n- - -", set()),
+    ("Title\n```\n```\n---", set()),
+    ("```\nTitle\n---\n```", set()),
+])
+def test_underlined_headings(text, found):
+    assert anchors(text) == found
+
+
+@pytest.mark.parametrize("text, found", [
+    ("---\ntitle: Guide\n---\n", set()),
+    ("---\n# comment\n```\n<a id='x'>\n---\n# Real", {"real"}),
+    ("---\n---\nTitle\n---", {"title"}),
+    ("\n---\ntitle: Guide\n---", {"title-guide"}),
+    ("---\n# Not closed", {"not-closed"}),
+])
+def test_settings_at_the_top(text, found):
+    assert anchors(text) == found
+
+
+@pytest.mark.parametrize("text, found", [
+    ('<a id="Old-Name"></a>', {"Old-Name"}),
+    ("- see <A class='c' NAME='n'>x</A>", {"n"}),
+    ('## <a name="old"></a>New', {"old", "new"}),
+    ('<a id="usage"></a>\n## Usage', {"usage"}),
+    ('```\n<a id="x"></a>\n```\n`<a name="y">`', set()),
+    ('<!-- <a id="x"> --> \\<a id="y">', set()),
+    ('<abbr id="x"> <a data-id="y" title="id=\'z\'">', set()),
+])
+def test_anchors_by_hand(text, found):
+    assert anchors(text) == found
