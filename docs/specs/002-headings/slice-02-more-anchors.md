@@ -25,4 +25,6 @@ The rest of what gives an anchor on GitHub. Without it, right links are reported
 
 - Settings at the top are left out for anchors only. Their links are still checked, as before, so a line with three backticks in them still hides the links that follow.
 - A tag `<a>` that goes on over two lines gives no anchor: mdlinks reads line by line.
-- Review is left to servo; nobody has reviewed this yet.
+- Review is left to servo. What it found (a fence line inside a comment) is corrected; nobody has reviewed the correction yet.
+- A line of text right after a comment over several lines is no underlined heading: criterion 3 doesn't name a comment among what may stand before it.
+- Not this slice, and not fixed: a fence line in a comment over several lines still hides the links that follow it, as the link finder doesn't look for comments. A broken link there is missed.

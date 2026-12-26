@@ -64,11 +64,13 @@ def without_settings(text: str) -> str:
 def headings(text: str) -> Iterator[str]:
     """The text of each heading, in the order of the file."""
     lines = text.split("\n")
-    shown_lines = dict(without_fences(text, comments=True))
-    unfenced = {number for number, _ in without_fences(text)}
+    commented: set[int] = set()
+    shown_lines = dict(without_fences(text, comments=True, commented=commented))
 
     def may_stand_before(number: int) -> bool:
-        if number < 1 or number not in unfenced:  # nothing, or a block of code
+        if number in commented:
+            return False
+        if number not in shown_lines:  # nothing, or a block of code
             return True
         line = lines[number - 1]
         return not line.strip() or bool(UNDERLINE.match(line) or HEADING.match(line))

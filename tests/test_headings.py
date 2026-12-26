@@ -181,3 +181,19 @@ def test_what_gives_no_anchor(broken, tag):
 
 def test_an_anchor_by_hand_does_not_number_a_heading(broken):
     assert missing(broken, '<a id="usage"></a>\n## Usage', "usage", "usage-1") == ["usage-1"]
+
+
+@pytest.mark.parametrize("comment", ["<!--\n```\n-->", "<!--\n~~~\n-->", "> <!--\n> ```\n> -->"])
+def test_a_fence_in_a_comment_opens_no_block_of_code(broken, comment):
+    # The links stand above: after a fence line, even one in a comment, no links are looked for.
+    text = f"[x](#one) [x](#two) [x](#one-two)\n\n{comment}\nOne\nTwo\n---\n"
+    assert [line.split(": ")[1] for line in broken(text)] == ["#one", "#two", "#one-two"]
+
+
+@pytest.mark.parametrize("comment", ["<!--\n# no\n-->", "<!--\nno\n# no -->", "<!--\nno\n--- -->"])
+def test_the_end_of_a_comment_is_nothing_that_a_heading_may_follow(broken, comment):
+    assert missing(broken, comment + "\nTwo\n---", "two") == ["two"]
+
+
+def test_an_underlined_heading_after_a_block_of_code_that_holds_a_comment(broken):
+    assert missing(broken, "```\n<!--\n```\nTwo\n---", "two") == []

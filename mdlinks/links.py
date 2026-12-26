@@ -13,10 +13,12 @@ CODE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
 INLINE = re.compile(r"""\]\(\s*(?:<([^<>]*)>|((?:[^\s()<>]|\([^\s()<>]*\))+))(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)""")
 
 
-def without_fences(text: str, comments: bool = False) -> Iterator[tuple[int, str]]:
+def without_fences(text: str, comments: bool = False,
+                   commented: set[int] | None = None) -> Iterator[tuple[int, str]]:
     """Each line with its number, but for blocks of code between fences.
 
-    With `comments`, the lines of a comment over several lines are left out too.
+    With `comments`, the lines of a comment over several lines are left out too,
+    and their numbers are put into `commented`.
     """
     fence, quotes, indent = "", 0, 0  # of the open block: its fence or "<!--", and the quote and list item it is in
     for number, line in enumerate(text.split("\n"), 1):
@@ -26,6 +28,8 @@ def without_fences(text: str, comments: bool = False) -> Iterator[tuple[int, str
             if quoted and (not inside.strip() or not inside[:indent].strip(" ")):
                 mark = FENCE.match(inside[indent:])
                 if fence == "<!--":
+                    if commented is not None:
+                        commented.add(number)
                     if "-->" in inside:
                         fence = ""
                 elif mark and mark[1].startswith(fence) and not mark[2].strip():
@@ -39,6 +43,8 @@ def without_fences(text: str, comments: bool = False) -> Iterator[tuple[int, str
             fence = mark[1]
         elif comment and "-->" not in line[start + comment.end() - 2:]:  # -2: <!--> is a whole comment
             fence = "<!--"
+            if commented is not None:
+                commented.add(number)
         else:
             yield number, line
             continue
