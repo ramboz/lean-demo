@@ -197,3 +197,26 @@ def test_the_end_of_a_comment_is_nothing_that_a_heading_may_follow(broken, comme
 
 def test_an_underlined_heading_after_a_block_of_code_that_holds_a_comment(broken):
     assert missing(broken, "```\n<!--\n```\nTwo\n---", "two") == []
+
+
+@pytest.mark.parametrize("start", ["*\t", "-\t", "+\t", "1.\t", "2)\t", " \t-\t", ">\t", "> -\t", "-\t-\t"])
+def test_a_list_or_quote_with_a_tab_starts_no_underlined_heading(broken, start):
+    anchors = ["two", "-two", "1-two", "1two", "2two", "--two"]
+    assert missing(broken, f"{start}Two\n---", *anchors) == anchors
+
+
+@pytest.mark.parametrize("item, anchor", [("1.", "1"), ("2)", "2"), ("- 1.", "--1"), ("1. ", "1"), ("1.\t", "1")])
+def test_an_empty_list_item_is_no_underlined_heading(broken, item, anchor):
+    assert missing(broken, f"{item}\n---", anchor) == [anchor]
+
+
+@pytest.mark.parametrize("text, anchor", [("1.5 is out", "15-is-out"), ("-v", "-v"), ("*Two* it is", "two-it-is"), ("2020", "2020")])
+def test_what_only_looks_like_a_list_may_be_underlined(broken, text, anchor):
+    assert missing(broken, f"{text}\n---", anchor) == []
+
+
+@pytest.mark.parametrize("start", ["-\t", "1.\t", ">\t-\t"])
+def test_a_fence_after_a_tab_in_a_list_holds_code(broken, start):
+    more = ">\t\t" if ">" in start else "\t"
+    text = f'{start}```\n{more}<a id="x"></a> [x](no.md)\n{more}```\n\nYes\n---'
+    assert missing(broken, text, "x", "yes") == ["x"]

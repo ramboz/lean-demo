@@ -22,7 +22,7 @@ EMPHASIS = re.compile(r"(?<!\w)(_+)(?=[^\s_])(.+?)(?<=[^\s_])\1(?!\w)")  # the *
 
 UNDERLINE = re.compile(r" {0,3}(?:=+|-+)[ \t]*$")
 # A line that is no text to underline: a # heading, a rule of * or _, or a comment.
-NO_TEXT = re.compile(r" {0,3}(?:#{1,6}(?: |$)|([*_])(?: *\1){2,} *$|<!--)")
+NO_TEXT = re.compile(r" {0,3}(?:#{1,6}(?: |$)|([*_])(?:[ \t]*\1){2,}[ \t]*$|<!--)")
 # A tag <a> with its attributes. A backslash before it makes it text.
 ATTRIBUTE = r"""\s+([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?"""
 A_TAG = re.compile(r"(?<!\\)<a((?:%s)*)\s*/?>" % ATTRIBUTE, re.I)
@@ -80,7 +80,7 @@ def headings(text: str) -> Iterator[str]:
         if heading:
             yield CLOSING.sub("", heading[1].strip()).strip()
         elif (line.strip() and UNDERLINE.match(shown_lines.get(number + 1, ""))
-              and not (UNDERLINE.match(line) or NO_TEXT.match(line) or CONTAINERS.match(line).end())
+              and not (UNDERLINE.match(line) or NO_TEXT.match(line) or CONTAINERS.match(line.expandtabs(4)).end())
               and may_stand_before(number - 1)):
             yield line.strip()
 
