@@ -76,7 +76,7 @@ def check_link(folder: Path, path: str, line: int, link: str, anchors_of: Anchor
     # Decoded after the split, so that %23 is part of the name. Bytes that aren't UTF-8 stay as they are.
     name, _, fragment = link.partition("#")
     target = unquote(name, errors="surrogateescape")
-    heading = unquote(fragment)
+    heading = unquote(fragment).lower()  # browsers find it in any letter case
     file = folder / path
     if target:
         start = folder if target.startswith("/") else file.parent

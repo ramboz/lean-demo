@@ -99,3 +99,7 @@ def test_what_is_in_a_fence_of_a_list_item_is_code():
     text = "- ```sh\n  # comment\n  - ```\n      ```\n  [x](gone.md)\n  ```\n[y](there.md)\n"
     assert anchors(text) == set()
     assert list(find(text)) == [(7, "there.md")]
+
+
+def test_letter_case_does_not_matter(run):
+    assert run({"index.md": "# Install\n[i](#Install)\n"}) == (0, [])
