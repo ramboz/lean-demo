@@ -2,14 +2,16 @@
 from __future__ import annotations
 
 import errno
+import functools
 import os
 import re
-from collections.abc import Iterator
+import stat
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import NamedTuple, Optional
 from urllib.parse import unquote
 
-from .links import find
+from .links import anchors, find
 
 SUFFIXES = (".md", ".markdown")
 SCHEME = re.compile(r"[a-z][a-z0-9+.-]+:|//", re.I)
@@ -56,35 +58,50 @@ def markdown_files(folder: Path) -> tuple[list[str], list[Problem]]:
     return sorted(found), closed
 
 
-def check_link(folder: Path, path: str, line: int, link: str) -> Optional[Problem]:
+Anchors = Callable[[Path], "set[str]"]  # of the headings in a file
+
+
+def anchors_in(path: Path) -> set[str]:
+    return anchors(read(path))
+
+
+def check_link(folder: Path, path: str, line: int, link: str, anchors_of: Anchors) -> Optional[Problem]:
     """What is wrong with one link in the file `path`, or None."""
     if SCHEME.match(link):
         return None
     # Decoded after the split, so that %23 is part of the name. Bytes that aren't UTF-8 stay as they are.
-    target = unquote(link.partition("#")[0], errors="surrogateescape")
-    if not target:
-        return None
-    start = folder if target.startswith("/") else (folder / path).parent
+    name, _, fragment = link.partition("#")
+    target = unquote(name, errors="surrogateescape")
+    heading = unquote(fragment)
+    file = folder / path
+    if target:
+        start = folder if target.startswith("/") else file.parent
+        file = start / target.lstrip("/")
     try:
-        os.stat(start / target.lstrip("/"))
+        mode = os.stat(file).st_mode
     except (FileNotFoundError, NotADirectoryError, ValueError):  # ValueError: no name can hold %00
-        pass
+        return Problem(path, line, link, "no such file")
     except OSError as e:
-        if e.errno != errno.EILSEQ:  # macOS has no file with a name that isn't UTF-8
-            return Problem(path, line, link, e.strerror, unknown=True)
-    else:
+        if e.errno == errno.EILSEQ:  # macOS has no file with a name that isn't UTF-8
+            return Problem(path, line, link, "no such file")
+        return Problem(path, line, link, e.strerror, unknown=True)
+    if heading in ("", "top") or not (stat.S_ISREG(mode) and file.name.lower().endswith(SUFFIXES)):
         return None
-    return Problem(path, line, link, "no such file")
+    try:
+        found = anchors_of(file)
+    except Unreadable as e:
+        return Problem(path, line, link, str(e), unknown=True)
+    return None if heading in found else Problem(path, line, link, "no such heading")
 
 
-def check_file(folder: Path, path: str) -> Iterator[Problem]:
+def check_file(folder: Path, path: str, anchors_of: Anchors) -> Iterator[Problem]:
     try:
         text = read(folder / path)
     except Unreadable as e:
         yield Problem(path, None, None, str(e), unknown=True)
         return
     for line, link in find(text):
-        problem = check_link(folder, path, line, link)
+        problem = check_link(folder, path, line, link, anchors_of)
         if problem:
             yield problem
 
@@ -92,6 +109,7 @@ def check_file(folder: Path, path: str) -> Iterator[Problem]:
 def check(folder: Path) -> tuple[int, list[Problem]]:
     """How many Markdown files there are in a folder, and what is wrong with them, sorted by file."""
     files, problems = markdown_files(folder)
+    anchors_of = functools.lru_cache(maxsize=None)(anchors_in)  # many links may point to one file
     for path in files:
-        problems += check_file(folder, path)
+        problems += check_file(folder, path, anchors_of)
     return len(files), sorted(problems, key=lambda p: p.path)
