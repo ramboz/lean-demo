@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 tests: acceptance/test_004_01.py
 ---
 
@@ -16,3 +16,7 @@ tests: acceptance/test_004_01.py
 4. The exit code is 1 with a broken link and 0 if all is well, as without `--json`.
 5. Names with other letters, such as `café.md`, come back right when the output is read as UTF-8, whatever the terminal is set to.
 6. Without `--json`, everything is as today.
+
+## Notes
+
+- How unknown things look in the array is a proposed decision, ADR-0010, for the owner to accept or change.
