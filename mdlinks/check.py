@@ -119,3 +119,6 @@ def check(folder: Path) -> tuple[int, int, list[Problem]]:
         links += count
         problems += found
     return len(files), links, sorted(problems, key=lambda p: p.path)
+
+
+NOT_CHECKED = True
