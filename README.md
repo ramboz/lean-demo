@@ -19,9 +19,13 @@ It needs Python 3.9 or newer and nothing else. To have a `mdlinks` command, run 
 - In a link, `%` and two hex digits stand for a character: `my%20notes.md` is the file `my notes.md`, and `%23` is a `#` in the name.
 - Links with a scheme, such as `https://…` and `mailto:…`, are not looked at. mdlinks never uses the network.
 - The part after `#` names a heading of the file that the link points to, or of its own file if nothing stands before the `#`. If there is
-  none, the problem is `no such heading`. A heading is a line that starts with one to six `#` and a space.
+  none, the problem is `no such heading`. A heading is a line that starts with one to six `#` and a space, or one
+  line of text with a line of only `=` or only `-` below it. A heading of two or more lines with such a line below is not looked for.
 - The anchor of a heading is made as on GitHub: the text as a reader sees it, in lower case, only its letters, digits, spaces, `-` and `_`,
   and a `-` for each space. `## Set-up & tools` is `#set-up--tools`.
+- If an anchor is taken, the heading gets a number: a second `## Usage` is `#usage-1`.
+- `<a id="old-name"></a>` and `<a name="old-name">` give the anchor `old-name`, in the letter case that is written there.
+- A block at the very top of a file between two lines `---` holds settings, and gives no heading.
 - `#` alone and `#top` are always fine. For a folder, or a file that isn't Markdown, as in `tool.py#L10`, the part after `#` isn't looked at.
 
 ## Exit codes

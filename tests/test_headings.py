@@ -116,3 +116,68 @@ def test_a_closed_target_is_unknown(tmp_path, broken):
     (tmp_path / "c.md").write_text("# x")
     (tmp_path / "c.md").chmod(0)
     assert broken("[x](c.md#x)") == ["a.md:1: c.md#x: unknown: Permission denied", "c.md: unknown: Permission denied"]
+
+
+@pytest.mark.parametrize("text, anchors", [
+    ("## Usage\n## Usage\n## Usage", ["usage", "usage-1", "usage-2"]),
+    ("## Usage\n## Usage 1\n## Usage", ["usage", "usage-1", "usage-2"]),
+    ("## Usage\n## Usage\n## Usage 1", ["usage", "usage-1", "usage-1-1"]),
+])
+def test_repeated_headings_are_numbered(broken, text, anchors):
+    assert missing(broken, text, *anchors, "usage-3") == ["usage-3"]
+
+
+@pytest.mark.parametrize("before", [
+    "", "\n", "# H\n", "H\n===\n", "---\n", "```\ncode\n```\n", "~~~\n~~~\n", "> ```\n> code\n> ```\n", "- ```\n  code\n  ```\n",
+])
+def test_underlined_headings(broken, before):
+    assert missing(broken, f"{before}The guide\n===", "the-guide") == []
+    assert missing(broken, f"{before}The guide\n  -  ", "the-guide") == []
+
+
+@pytest.mark.parametrize("text", [
+    "One\nTwo\n---",
+    "- Two\n---", "1. Two\n---", "> Two\n---",
+    "<!--\n-->\nTwo\n---",
+    "Two\n\n---", "Two\n- - -", "Two\n    ---",
+    "```\nTwo\n---\n```",
+    "<!--\nTwo\n---\n-->",
+])
+def test_what_is_no_underlined_heading(broken, text):
+    assert missing(broken, text, "two", "one-two", "-two", "1-two") == ["two", "one-two", "-two", "1-two"]
+
+
+def test_underlined_headings_are_counted_in_order(broken):
+    text = "Usage\n-----\n## Usage\n\nUsage\n===\n\nC #\n==="
+    assert missing(broken, text, "usage", "usage-1", "usage-2", "c-") == []
+    assert missing(broken, "#tag\n===\n## \n---", "tag") == []
+
+
+def test_settings_at_the_top(broken):
+    assert missing(broken, "---\ntitle: Guide\n# no\n---\nReal\n===\n## Yes", "title-guide", "no", "real", "yes") == [
+        "title-guide", "no"]
+
+
+def test_no_settings_below_the_top_or_without_an_end(broken):
+    assert missing(broken, "\n---\n\ntitle\n---", "title") == []
+    assert missing(broken, "---\n\n## Yes", "yes") == []
+
+
+@pytest.mark.parametrize("tag", [
+    '<a id="Old-name"></a>', '<a name="Old-name">', "text <a class='x' id='Old-name'/>", "<A HREF=x NAME=Old-name>",
+    '## <a name="Old-name"></a>Title', '- <a id="Old-name"></a>',
+])
+def test_anchors_by_hand(broken, tag):
+    assert missing(broken, tag, "Old-name", "old-name") == ["old-name"]
+
+
+@pytest.mark.parametrize("tag", [
+    '`<a id="x">`', '```\n<a id="x">\n```', '<!-- <a id="x"> -->', '<!--\n<a id="x">\n-->', r'\<a id="x">',
+    '<a data-id="x">', '<a title="the id=x">', '<abbr id="x">', '---\nk: <a id="x">\n---',
+])
+def test_what_gives_no_anchor(broken, tag):
+    assert missing(broken, tag, "x") == ["x"]
+
+
+def test_an_anchor_by_hand_does_not_number_a_heading(broken):
+    assert missing(broken, '<a id="usage"></a>\n## Usage', "usage", "usage-1") == ["usage-1"]
