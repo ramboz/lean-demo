@@ -34,13 +34,27 @@ def test_lines_that_give_a_target(line):
     assert [link for _, link in find(line + "\n")] == ["x.md"]
 
 
+@pytest.mark.parametrize("line", [
+    "- [g]: x.md", "* [g]: <x.md> 'T'", "   + [g]: x.md", "1. [g]: x.md", "12)   [g]: x.md", "- - [g]: x.md", "-\t[g]: x.md\t'T'",
+    "- [g]:\n  x.md", "- a\n- [g]: x.md\n- b", "- a\n  - [g]: x.md", "- [g]: x.md\n  [a][g]",
+])
+def test_a_target_at_the_start_of_a_list_item(line):
+    assert [link for _, link in find(line + "\n\n[a][g]\n")] == ["x.md"]
+    assert anchors(line + "\n\n# See [a][g]\n") == {"see-a"}
+
+
+def test_targets_in_a_list_are_checked(lines):
+    assert lines("- [g]: gone.md\n  [h]: late.md\n- [i]: guide.md\n- [j]: no.md\n\n[a][g] [a][h] [a][i] [a][j]\n") == [
+        "index.md:1: gone.md: no such file", "index.md:2: late.md: no such file", "index.md:4: no.md: no such file"]
+
+
 def test_the_target_on_the_next_line():
     assert list(find("[g]:\n  x.md\n\n[a][g]\n")) == [(2, "x.md")]
 
 
 @pytest.mark.parametrize("line", [
     "    [g]: x.md", "\t[g]: x.md", "> [g]: x.md", "[g]: x.md and more", '[g]: x.md "a \\" b"', "\\[g]: x.md", "[ ]: x.md",
-    "[g]: <x.md", "[g]:\n\nx.md",
+    "[g]: <x.md", "[g]:\n\nx.md", "-     [g]: x.md", "-[g]: x.md", "- > [g]: x.md", "> - [g]: x.md", "- a [g]: x.md", "    - [g]: x.md",
 ])
 def test_lines_that_give_none(line):
     assert list(find(line + "\n")) == []

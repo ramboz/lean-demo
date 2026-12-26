@@ -26,3 +26,5 @@ Which rare forms are left out on purpose: [ADR-0009](../../decisions/adr-0009-wh
   has to change such a line too, and leave a `Missing` alone.
 - Names are looked for in whole paragraphs, since a name or code may go over two lines. Links with `(…)` are still read line by line.
 - What stands in an HTML comment is looked at, as for other links.
+- A line that gives a target may also be the first of a list item, `- [guide]: guide.md`: ADR-0009 doesn't leave that out. `item_text` finds where it
+  starts. With four or more spaces before the marker, or with a quote around it, it is left out as any other.

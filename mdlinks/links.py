@@ -139,11 +139,21 @@ def blank(m: re.Match[str]) -> str:
     return re.sub(r"[^\n]", " ", m[0])
 
 
+def item_text(line: str) -> int:
+    """Where the text of a list item starts in the line with its marker, or 0 if there is none, or a quote or indented code."""
+    wide = line.expandtabs(4)
+    around, rest = opened(wide)
+    if not around or 0 in around or indent(rest) > 3:
+        return 0
+    width = len(wide) - len(rest.lstrip(" "))
+    return next(at for at in range(len(line) + 1) if len(line[:at].expandtabs(4)) == width)
+
+
 def definitions(text: str) -> tuple[list[re.Match[str]], str]:
     """The lines of a paragraph that give a target, and the paragraph with those and all code blanked, as long as before."""
     found = []
-    start = 0
-    m = DEFINITION.match(text)
+    start = item_text(text.partition("\n")[0])  # only the first line of a paragraph can have a marker
+    m = DEFINITION.match(text, start)
     while m:  # those at the top come before any code, so a backtick in them starts none
         found.append(m)
         start = m.end() + 1
