@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 tests: acceptance/test_002_01.py
 ---
 
@@ -28,3 +28,14 @@ The part of a link after `#` names a heading of the file it points to, or of its
 
 4. The part after `#` may be encoded: `#%C3%BCber-uns` is `#über-uns`. Apart from that it has to be the anchor exactly: `#Install` is broken for `## Install`.
 5. `#` with nothing after it, and `#top`, are always fine. For a folder or a file that isn't Markdown, as in `tool.py#L10`, only the file or folder has to be there.
+
+## Notes
+
+- Anchors are made in `mdlinks/headings.py`; 002-02 adds to `anchors()`, which returns a set and so doesn't number repeated headings yet.
+- `without_fences` now also knows fences that open on the line of a list item or in a quote. One indented by four spaces or more on a line of its own, later in a list
+  item, is still not seen; this was so before. Its lines can't be headings, but links in it are reported.
+- A comment that starts a line and goes on over several hides its headings. Its links are still checked, as before.
+- The review's finding on emoji codes was not followed: `## :rocket: Features` still gives `rocket-features`. As far as the builder knows, GitHub makes the
+  anchor from the code's name, so `#rocket-features` is the link that works there, and `#-features` is what a typed 🚀 gives. The spec asks for GitHub's anchors.
+  This could not be checked against GitHub from the sandbox, and criterion 3 ("as a reader sees it") can be read the other way: the owner settles it.
+- Nobody has reviewed the correction of the comments here; servo's review is still to come.

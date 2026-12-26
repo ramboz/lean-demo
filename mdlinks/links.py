@@ -5,23 +5,45 @@ import re
 from collections.abc import Iterator
 
 FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
+COMMENT = re.compile(r" {0,3}<!--")  # at the start of a line, it may hide the lines that follow
+# The marks of the quotes and list items that a line may start with.
+CONTAINERS = re.compile(r"(?: *(?:> ?|(?:[-+*]|[0-9]{1,9}[.)]) +))*")
 CODE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
 # What stands in the round brackets: <a file> or a name that may hold a pair of brackets, and perhaps a title.
 INLINE = re.compile(r"""\]\(\s*(?:<([^<>]*)>|((?:[^\s()<>]|\([^\s()<>]*\))+))(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)""")
 
 
-def without_fences(text: str) -> Iterator[tuple[int, str]]:
-    """Each line with its number, but for blocks of code between fences."""
-    fence = ""
+def without_fences(text: str, comments: bool = False) -> Iterator[tuple[int, str]]:
+    """Each line with its number, but for blocks of code between fences.
+
+    With `comments`, the lines of a comment over several lines are left out too.
+    """
+    fence, quotes, indent = "", 0, 0  # of the open block: its fence or "<!--", and the quote and list item it is in
     for number, line in enumerate(text.split("\n"), 1):
-        mark = FENCE.match(line)
         if fence:
-            if mark and mark[1].startswith(fence) and not mark[2].strip():
-                fence = ""
-        elif mark and not (mark[1][0] == "`" and "`" in mark[2]):
+            quoted = re.match(r"(?: *> ?){%d}" % quotes, line)
+            inside = line[quoted.end():] if quoted else ""
+            if quoted and (not inside.strip() or not inside[:indent].strip(" ")):
+                mark = FENCE.match(inside[indent:])
+                if fence == "<!--":
+                    if "-->" in inside:
+                        fence = ""
+                elif mark and mark[1].startswith(fence) and not mark[2].strip():
+                    fence = ""
+                continue
+            fence = ""  # the quote or the list item has ended, and the block with it
+        start = CONTAINERS.match(line).end()
+        mark = FENCE.match(line[start:])
+        comment = COMMENT.match(line[start:]) if comments else None
+        if mark and not (mark[1][0] == "`" and "`" in mark[2]):
             fence = mark[1]
+        elif comment and "-->" not in line[start + comment.end() - 2:]:  # -2: <!--> is a whole comment
+            fence = "<!--"
         else:
             yield number, line
+            continue
+        quotes = line[:start].count(">")
+        indent = len(re.sub(r".*> ?", "", line[:start]))
 
 
 def find(text: str) -> Iterator[tuple[int, str]]:
