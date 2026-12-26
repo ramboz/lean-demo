@@ -16,6 +16,7 @@ It needs Python 3.9 or newer and nothing else. To have a `mdlinks` command, run 
   are left out.
 - It looks at links and images, `[text](file.md)` and `![text](picture.png)`. What stands in code isn't a link.
 - A link is followed from the file it stands in. One that starts with `/` is followed from the folder you gave.
+- In a link, `%` and two hex digits stand for a character: `my%20notes.md` is the file `my notes.md`, and `%23` is a `#` in the name.
 - Links with a scheme, such as `https://…` and `mailto:…`, are not looked at. mdlinks never uses the network.
 - The part after `#` is not looked at yet.
 
