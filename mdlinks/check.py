@@ -26,7 +26,11 @@ class Problem(NamedTuple):
 
     def __str__(self) -> str:
         where = self.path if self.line is None else f"{self.path}:{self.line}: {self.link}"
-        return f"{where}: {'unknown: ' if self.unknown else ''}{self.text}"
+        return f"{where}: {self.problem}"
+
+    @property
+    def problem(self) -> str:
+        return f"unknown: {self.text}" if self.unknown else self.text
 
 
 class Unreadable(Exception):
