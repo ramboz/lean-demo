@@ -73,9 +73,7 @@ def check_link(folder: Path, path: str, line: int, link: str, anchors_of: Anchor
     """What is wrong with one link in the file `path`, or None."""
     if SCHEME.match(link):
         return None
-    # Decoded after the split, so that %23 is part of the name. Bytes that aren't UTF-8 stay as they are.
-    name, _, fragment = link.partition("#")
-    target = unquote(name, errors="surrogateescape")
+    target, _, fragment = link.partition("#")
     heading = unquote(fragment)
     file = folder / path
     if target:

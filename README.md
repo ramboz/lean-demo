@@ -17,7 +17,7 @@ It needs Python 3.9 or newer and nothing else. To have a `mdlinks` command, run 
   are left out.
 - It looks at links and images, `[text](file.md)` and `![text](picture.png)`. What stands in code isn't a link.
 - A link is followed from the file it stands in. One that starts with `/` is followed from the folder you gave.
-- `%` and two hex digits in a link stand for a character, as on GitHub: `my%20notes.md` is the file `my notes.md`.
+- The name of a file in a link is taken as it is written: `my%20notes.md` is the file `my%20notes.md`.
 - Links with a scheme, such as `https://…` and `mailto:…`, are not looked at. mdlinks never uses the network.
 - The part after `#` has to be the anchor of a heading in the Markdown file that the link points to, or in its own file if nothing stands before the
   `#`. It may be encoded with `%`, and otherwise has to match exactly. `#` alone and `#top` are always fine. For a folder or another kind of file, such
