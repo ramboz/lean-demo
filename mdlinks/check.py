@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import NamedTuple, Optional
 from urllib.parse import unquote
 
-from .links import anchors, find
+from .links import NoReference, anchors, find
 
 SUFFIXES = (".md", ".markdown")
 SCHEME = re.compile(r"[a-z][a-z0-9+.-]+:|//", re.I)
@@ -105,7 +105,10 @@ def check_file(folder: Path, path: str, anchors_of: Anchors) -> Iterator[Problem
         yield Problem(path, None, None, str(e), unknown=True)
         return
     for line, link in find(text):
-        problem = check_link(folder, path, line, link, anchors_of)
+        if isinstance(link, NoReference):
+            problem: Optional[Problem] = Problem(path, line, link, "no such reference")
+        else:
+            problem = check_link(folder, path, line, link, anchors_of)
         if problem:
             yield problem
 
