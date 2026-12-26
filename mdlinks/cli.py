@@ -15,7 +15,7 @@ FINE, BROKEN, UNKNOWN = 0, 1, 2
 def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="mdlinks", description="Check the local links in a folder of Markdown files.")
     parser.add_argument("folder", type=Path, help="the folder to check, with the folders below it")
-    parser.add_argument("--json", action="store_true", help="print the results as a JSON array")
+    parser.add_argument("--json", action="store_true", help="print each result as a JSON object on a line of its own")
     args = parser.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):  # a file's name may have letters that the terminal can't show
         stream.reconfigure(errors="backslashreplace")
@@ -24,7 +24,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         return UNKNOWN
     files, problems = check(args.folder)
     if args.json:  # all in ASCII, with escapes, so that the terminal's encoding doesn't matter
-        print(json.dumps([{"path": p.path, "line": p.line, "link": p.link, "problem": p.problem} for p in problems]))
+        for p in problems:
+            print(json.dumps({"path": p.path, "line": p.line, "link": p.link, "problem": p.problem}))
     else:
         for problem in problems:
             print(problem)

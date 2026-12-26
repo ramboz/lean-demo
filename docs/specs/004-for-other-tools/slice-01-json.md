@@ -1,5 +1,5 @@
 ---
-status: done
+status: ready
 tests: acceptance/test_004_01.py
 ---
 

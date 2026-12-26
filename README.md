@@ -28,15 +28,14 @@ It needs Python 3.9 or newer and nothing else. To have a `mdlinks` command, run 
 
 ## JSON
 
-With `--json`, the results are printed as one JSON array, in the same order as the lines, and `[]` if there is nothing to report. The exit codes are
-the same.
+With `--json`, each result is printed as a JSON object on a line of its own, in the same order as the lines. The exit codes are the same.
 
 ```
 $ python3 -m mdlinks --json docs
-[{"path": "guide.md", "line": 3, "link": "setup.md", "problem": "no such file"}]
+{"path": "guide.md", "line": 3, "link": "setup.md", "problem": "no such file"}
 ```
 
-`line` is a number, the others are texts. What could not be checked is in the array too, with a `problem` that starts with `unknown: `. If it is about
+`line` is a number, the others are texts. What could not be checked is printed too, with a `problem` that starts with `unknown: `. If it is about
 a whole file or folder, `line` and `link` are `null`. Letters outside ASCII are written as `\u` escapes, which any JSON reader turns back.
 
 ## Exit codes
