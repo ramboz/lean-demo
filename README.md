@@ -35,6 +35,18 @@ It needs Python 3.9 or newer and nothing else. To have a `mdlinks` command, run 
 - A block at the very top of a file between two lines `---` holds settings, and gives no heading.
 - `#` alone and `#top` are always fine. For a folder, or a file that isn't Markdown, as in `tool.py#L10`, the part after `#` isn't looked at.
 
+## JSON
+
+`mdlinks --json docs` prints the results as one JSON array, in the order of the plain output, and `[]` if all is well:
+
+```
+[{"path": "guide.md", "line": 3, "link": "setup.md", "problem": "no such file"}]
+```
+
+What is unknown is in the array too, and its `problem` starts with `unknown: `. For a whole file or folder that can't be read, `line` and `link`
+are `null`. Letters outside ASCII are written as `\u…` escapes, which every JSON reader turns back. The exit codes are the same as without
+`--json`. If the folder isn't there, or an option is wrong, nothing is printed to stdout.
+
 ## Exit codes
 
 | Code | Meaning |
