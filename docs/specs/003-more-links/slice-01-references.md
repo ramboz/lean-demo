@@ -22,5 +22,10 @@ Markdown can keep a target apart from the text: `[the guide][guide]` in a senten
 
 - `links.targets` yields what has to be followed, with the lines `[name]: target`; `links.references` yields the names without such a line. Each gives
   the place in the line, to sort by.
-- Any line that starts with `[name]:` counts as giving the name, also indented or with its target on the next line. Only a whole line with a target is
+- Any line that starts with `[name]:` counts as giving the name, also indented (outside a block of code) or with its target on the next line. Only a whole line with a target is
   checked, so a target on the next line isn't.
+- Indented blocks of code are left out of `references` only. `links.targets` still follows `[x](y.md)` in them, as it did before this slice, although
+  the README says that what stands in code isn't a link. That is a bug for `fix`.
+- Another one, also from before: `[a](gone.md "say \"hi\"")`, an inline link with an escaped quote in its title, isn't checked. Only the lines
+  `[name]: target` handle it.
+- Code blocks are found line by line, without a full Markdown parser. Code that starts on the line of a list marker, five spaces after it, isn't seen.
