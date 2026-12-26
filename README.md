@@ -27,7 +27,7 @@ It needs Python 3.9 or newer and nothing else. To have a `mdlinks` command, run 
   fences. Headings of two or more lines of text that are underlined are not looked for, on purpose.
 - The anchor of a heading is made as on GitHub: the text as it is shown, in lower case, with only letters, digits, `-` and `_`, and a `-` for each
   space. `## What's new?` has the anchor `whats-new`. A repeated heading gets a number: `usage`, `usage-1`, `usage-2`.
-- `<a id="old-name"></a>` and `<a name="old-name">` give the anchor `old-name`, in the letter case that is written. In code they give none.
+- `<a id="old-name"></a>` and `<a name="old-name">` give the anchor `old-name`, in the letter case that is written. In code or in an HTML comment they give none.
 - A block at the very top of a file between two lines `---` holds settings, and gives no anchors.
 
 ## JSON

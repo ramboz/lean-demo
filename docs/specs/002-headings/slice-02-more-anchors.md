@@ -23,6 +23,6 @@ The rest of what gives an anchor on GitHub. Without it, right links are reported
 
 ## Notes
 
-- Not handled, as no criterion asks for it: an `<a>` tag over two lines gives no anchor, and one inside an HTML comment over several lines still gives one.
-- A line that is indented as part of a list item, after an empty line, counts as a line of text. With `---` at the start of the next line it is taken for
-  a heading, which GitHub reads as a rule.
+- Both findings of the refused try were right. Comments and `<a>` tags over several lines are now read, and fences in quotes and on later lines of list
+  items are code. For that, `without_fences` follows the quotes and list items that are open.
+- An underline has to be in the same list items as its text, so `---` after the text of an item is a rule.

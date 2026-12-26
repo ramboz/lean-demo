@@ -158,3 +158,54 @@ def test_settings_at_the_top(text, found):
 ])
 def test_anchors_by_hand(text, found):
     assert anchors(text) == found
+
+
+@pytest.mark.parametrize("text", [
+    '> ```html\n> <a id="x"></a>\n> ```',
+    '> > ~~~\n> > <a id="x"></a>\n> > ~~~',
+    '- item\n\n    ```\n    <a id="x"></a>\n    ```',
+    '- item\nlazy\n\n    ```\n    <a id="x"></a>\n    ```',
+    '10. item\n\n    ```\n    <a id="x"></a>\n    ```',
+    '- > ```\n  > <a id="x"></a>\n  > ```',
+    '> - item\n>\n>     ```\n>     <a id="x"></a>\n>     ```',
+    '<!--\n<a id="x"></a>\n-->',
+    '<!--\n\n## X\n\n-->',
+    'a <!--\n<a id="x"> --> b',
+    '<!--\n<a id="x"></a>',
+    'a `code\n<a id="x"> code`',
+])
+def test_in_code_or_a_comment_over_lines_there_is_no_anchor(text):
+    assert anchors(text) == set()
+
+
+@pytest.mark.parametrize("text", [
+    '<a\nid="y"></a>',
+    '<a id=\n"y"\n></a>',
+    '> <a\n> id="y"></a>',
+    '> ```\n> code\n<a id="y">',
+    '- ```\n  code\n<a id="y">',
+    '    ```\n<a id="y">',
+    'text\n\n    ```\n<a id="y">',
+    '* * *\n\n    ```\n<a id="y">',
+    '`<!--`\n<a id="y">\n`-->`',
+    'a <!-- never closed\n<a id="y">',
+    '<!-->\n<a id="y">',
+    '<!--\n```\n-->\n<a id="y">',
+])
+def test_an_anchor_beside_code_and_comments(text):
+    assert anchors(text) == {"y"}
+
+
+def test_links_in_a_quoted_fence_are_code():
+    assert list(find("> ```\n> [x](gone.md)\n> ```\n[y](there.md)")) == [(4, "there.md")]
+
+
+@pytest.mark.parametrize("text, found", [
+    ("- item\n\n  Text\n---", set()),
+    ("- item\n\n  Text\n===", set()),
+    ("- item\n\n  Text\n  ---", {"text"}),
+    ("10. item\n\n    Text\n    ---", {"text"}),
+    ("- item\n\n      code\n  ---", set()),
+])
+def test_underlined_text_in_a_list_item(text, found):
+    assert anchors(text) == found

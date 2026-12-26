@@ -7,8 +7,10 @@ import unicodedata
 from collections.abc import Iterator
 
 FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
-# The markers of the list items that start on a line, such as `- ` or `1. - `.
-ITEM = re.compile(r"(?: *(?:[-+*]|\d{1,9}[.)]) {1,4}(?! ))+")
+# The marker of a quote, and that of a list item with the spaces after it.
+QUOTE = re.compile(r" {0,3}> ?")
+ITEM = re.compile(r" {0,3}(?:[-+*]|\d{1,9}[.)])(?: {1,4}(?! )| (?= )|$)")
+RULE = re.compile(r" {0,3}([-_*])(?: *\1){2,} *$")
 CODE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
 # What stands in the round brackets: <a file> or a name that may hold a pair of brackets, and perhaps a title.
 INLINE = re.compile(r"""\]\(\s*(?:<([^<>]*)>|((?:[^\s()<>]|\([^\s()<>]*\))+))(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)""")
@@ -22,6 +24,15 @@ NO_TEXT = re.compile(r"    | {0,3}(?:(?:[-+*]|\d{1,9}[.)]|#{1,6})(?:\s|$)|>|([-_
 # One attribute of a tag, with its value, and an `<a>` tag with its attributes.
 ATTRIBUTE = re.compile(r"""\s+([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?""")
 A_TAG = re.compile(r"(?<!\\)<a((?:%s)*)\s*/?>" % ATTRIBUTE.pattern, re.I)
+# Code between backticks, which may go on in the next line of its paragraph.
+SPAN = re.compile(r"(?<![`\\])(`+)(?!`)(?:(?!\n[ \t]*\n).)+?(?<!`)\1(?!`)", re.S)
+# Code, which is kept, or an HTML comment. One that starts a line may go over empty lines, and needs no end.
+COMMENT = re.compile(
+    r"(%s)|^(?:[ >]|[-+*] |\d{1,9}[.)] )*<!--(?:-?>|.*?(?:-->|\Z))|(?<!\\)<!--(?:-?>|(?:(?!\n[ \t]*\n).)*?-->)"
+    % SPAN.pattern.replace("\\1", "\\2"), re.M | re.S)
+# Where a paragraph ends: before an empty line, a heading, a list item or a row of a table.
+BLOCKS = re.compile(r"\n(?=[ \t]*$| {0,3}(?:#|[-+*] |\d{1,9}[.)] |\|))", re.M)
+QUOTED = re.compile(r"^(?: {0,3}>)+", re.M)
 DEFINITION = re.compile(r" {0,3}\[([^\[\]]+)\]:")
 # What is shown as it stands: a character after a backslash, code, and an address in angle brackets.
 LITERAL = re.compile(r"\\([!-/:-@\[-`{-~])|(?<!`)(`+)(?!`)(.+?)(?<!`)\2(?!`)|<([a-z][a-z0-9+.-]+:[^\s<>]*)>", re.I)
@@ -31,24 +42,58 @@ ENTITY = re.compile(r"&(?:#\d+|#x[0-9a-f]+|[a-z][a-z0-9]*);", re.I)
 EMPHASIS = re.compile(r"(?<!\w)(_+)(?=[^\s_])(.+?)(?<=[^\s_])\1(?!\w)")
 
 
-def without_fences(text: str) -> Iterator[tuple[int, str]]:
-    """Each line with its number, but for blocks of code between fences."""
+def without_fences(text: str, indents: dict[int, int] | None = None) -> Iterator[tuple[int, str]]:
+    """Each line with its number, but for blocks of code between fences.
+
+    `indents` gets, for each line in list items and no quote, the number of spaces that they indent it by.
+    """
     fence = ""
-    column = 0  # where the text of the list item starts that the fence was opened on, or 0
+    inside: list[int] = []  # the quotes, as 0, and list items, as the width of their indentation, that are open
+    paragraph = comment = False
     for number, line in enumerate(text.split("\n"), 1):
-        wide = line.expandtabs(4)
-        # A block in a list item ends with the item, also if it has no closing fence.
-        if fence and wide.strip() and wide[:column].strip(" "):
-            fence = ""
-        if fence:
-            mark = FENCE.match(wide[column:])
+        rest = line.expandtabs(4)
+        kept = 0  # how many of those go on in this line
+        for width in inside:
+            quote = QUOTE.match(rest)
+            if width == 0 and quote:
+                rest = rest[quote.end():]
+            elif width and (not rest.strip() or not rest[:width].strip(" ")):
+                rest = rest[width:]
+            else:
+                break
+            kept += 1
+        # A block in a quote or a list item ends with it, also if it has no closing fence.
+        if fence and kept == len(inside):
+            mark = FENCE.match(rest)
             if mark and mark[1].startswith(fence) and not mark[2].strip():
                 fence = ""
             continue
-        item = ITEM.match(wide)
-        column = item.end() if item else 0
-        mark = FENCE.match(wide[column:])
-        if mark and not (mark[1][0] == "`" and "`" in mark[2]):
+        fence = ""
+        if comment and kept == len(inside):
+            comment = "-->" not in rest
+            yield number, line
+            continue
+        opened = []
+        while not RULE.match(rest):
+            quote = QUOTE.match(rest)
+            mark = quote or ITEM.match(rest)
+            if not mark:
+                break
+            rest = rest[mark.end():]
+            # An item with nothing on its first line is indented by one space more than its marker.
+            opened.append(0 if quote else mark.end() if rest.strip() else len(mark[0].rstrip()) + 1)
+        mark = FENCE.match(rest)
+        if mark and mark[1][0] == "`" and "`" in mark[2]:
+            mark = None
+        block = mark or HEADING.match(rest) or RULE.match(rest)
+        # A line of a paragraph that is indented less than its quote or item leaves that open.
+        if not (paragraph and kept < len(inside) and not opened and not block and rest.strip()):
+            inside = inside[:kept] + opened
+        if indents is not None and 0 not in inside and kept == len(inside) - len(opened):
+            indents[number] = sum(inside)
+        comment = bool(re.match(r" {0,3}<!--(?!-?>)", rest)) and "-->" not in rest
+        paragraph = bool(rest.strip()) and not block and (paragraph or not rest.startswith("    "))
+        if mark:
             fence = mark[1]
         else:
             yield number, line
@@ -100,7 +145,7 @@ def without_settings(text: str) -> str:
     return "\n".join(lines)
 
 
-def headings(lines: list[tuple[int, str]]) -> Iterator[str]:
+def headings(lines: list[tuple[int, str]], indents: dict[int, int]) -> Iterator[str]:
     """The texts of the headings, in their order. `lines` are those outside fences, with their numbers."""
     for i, (number, line) in enumerate(lines):
         mark = HEADING.match(line)
@@ -108,10 +153,13 @@ def headings(lines: list[tuple[int, str]]) -> Iterator[str]:
             # A heading may end in a row of `#`, which isn't part of its text.
             yield re.sub(r"(?:^|[ \t])#+$", "", mark[1].strip()).strip()
             continue
-        if not line.strip() or UNDERLINE.match(line) or NO_TEXT.match(line.expandtabs(4)):
+        indent = indents.get(number, 0)
+        rest = line.expandtabs(4)[indent:]
+        if not line.strip() or UNDERLINE.match(rest) or NO_TEXT.match(rest):
             continue
         below = lines[i + 1] if i + 1 < len(lines) else (0, "")
-        if below[0] != number + 1 or not UNDERLINE.match(below[1]):
+        # The line below is in the same list items, or it is a rule or more text.
+        if below[0] != number + 1 or indents.get(below[0], 0) != indent or not UNDERLINE.match(below[1].expandtabs(4)[indent:]):
             continue
         # A line of text above would belong to the heading. A gap in the numbers is a block between fences.
         before = lines[i - 1] if i else (0, "")
@@ -119,24 +167,41 @@ def headings(lines: list[tuple[int, str]]) -> Iterator[str]:
             yield line.strip()
 
 
-def by_hand(line: str) -> Iterator[str]:
-    """The anchors that are written as `<a id="…">` or `<a name="…">` in a line."""
-    shown = re.sub(r"<!--.*?-->", "", CODE.sub(" ", line))
-    for tag in A_TAG.finditer(shown):
-        for name, *values in ATTRIBUTE.findall(tag[1]):
-            if name.lower() in ("id", "name"):
-                yield html.unescape("".join(values))
+def without_comments(text: str) -> str:
+    """The text without its HTML comments, with as many lines as before."""
+    return COMMENT.sub(lambda m: m[0] if m[1] else "\n" * m[0].count("\n"), text)
+
+
+def by_hand(text: str) -> Iterator[str]:
+    """The anchors that are written as `<a id="…">` or `<a name="…">`. A tag may go over several lines, but not out of its block."""
+    for block in BLOCKS.split(text):
+        # In a quote, the markers at the start of the lines are not part of a tag.
+        if block.lstrip().startswith(">"):
+            block = QUOTED.sub("", block)
+        for tag in A_TAG.finditer(SPAN.sub(" ", block)):
+            for name, *values in ATTRIBUTE.findall(tag[1]):
+                if name.lower() in ("id", "name"):
+                    yield html.unescape("".join(values))
 
 
 def anchors(text: str) -> set[str]:
     """The anchors of a text: those of its headings, and those written by hand."""
-    lines = list(without_fences(without_settings(text)))
+    text = without_settings(text)
+    indents: dict[int, int] = {}
+    numbered = list(without_fences(text, indents))
+    # Empty lines stand for the fenced code, so that nothing reaches over it.
+    whole = [""] * len(text.split("\n"))
+    for number, line in numbered:
+        whole[number - 1] = line
+    shown = without_comments("\n".join(whole))
+    left = shown.split("\n")
+    lines = [(number, left[number - 1]) for number, _ in numbered]
     labels = {m[1].lower() for m in (DEFINITION.match(line) for _, line in lines) if m}
     taken: dict[str, int] = {}  # the anchors of the headings, each with the last number tried for it
-    for heading in headings(lines):
+    for heading in headings(lines, indents):
         first = found = anchor(heading, labels)
         while found in taken:
             taken[first] += 1
             found = f"{first}-{taken[first]}"
         taken[found] = 0
-    return set(taken).union(*(by_hand(line) for _, line in lines))
+    return set(taken).union(by_hand(shown))
