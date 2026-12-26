@@ -23,7 +23,18 @@ UNDERLINE = re.compile(r"\s*(?:=+|-+)\s*")
 # The start of a list, a quote or a `#` heading, or a whole line that is a rule: no text for an underlined heading.
 NO_TEXT = re.compile(r"\s*(?:>|(?:[-+*]|\d{1,9}[.)]|#{1,6})(?:\s|$)|(?:[*_]\s*){3,}$)")
 SETTINGS = re.compile(r"---[ \t]*\n(?:.*\n)*?---[ \t]*(?:\n|\Z)")
-DEFINITION = re.compile(r" {0,3}\[([^\[\]]+)\]:")
+NAME = re.compile(r"(?:\\.|[^\[\]\\])+", re.S)  # of a target that stands elsewhere
+LABEL = re.compile(r"\[([^\[\]]*)\]")
+FOOTNOTE = re.compile(r"\^[^\s\[\]]+")
+# A line that gives a name its target, which is in the second or third group. The target and the title may be on the next line.
+DEFINITION = re.compile(
+    rf" {{0,3}}\[(?!\s*\]|{FOOTNOTE.pattern}\])({NAME.pattern})\]:\s*(?:<([^<>\n]*)>|(?!<)(\S+))"
+    r"""(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*(?=\n|\Z)""", re.S)
+# What hides a bracket: a backslash or code; and an address or a tag, which hold brackets of their own.
+HIDDEN = re.compile(r"\\[!-/:-@\[-`{-~]|(?<!`)(`+)(?!`).+?(?<!`)\1(?!`)", re.S)
+ADDRESS = re.compile(
+    r"<[a-z][a-z0-9+.-]+:[^\s<>]*>|(?:https?|ftp)://(?:[^\s<>\[\]]|\[[^\s\[\]]*\])*"
+    r"""|<[a-z][a-z0-9-]*(?:\s+[a-z_:@][\w.:-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*\s*/?>""", re.I)
 # What is shown as it stands: a character after a backslash, code, and an address in angle brackets.
 LITERAL = re.compile(r"\\([!-/:-@\[-`{-~])|(?<!`)(`+)(?!`)(.+?)(?<!`)\2(?!`)|<([a-z][a-z0-9+.-]+:[^\s<>]*)>", re.I)
 TAG = re.compile(r"<!--.*?-->|</?[a-z][a-z0-9-]*(?:\s[^<>]*)?/?>", re.I)
@@ -115,16 +126,106 @@ def without_fences(text: str, comments: bool = True) -> Iterator[tuple[int, str]
             yield number, line
 
 
+class Missing(str):
+    """A name in its brackets, as in `[the guide][name]`, that has no target in the file."""
+
+
+def same(name: str) -> str:
+    """A name in the form in which it is compared."""
+    return " ".join(name.split()).casefold()
+
+
+def blank(m: re.Match[str]) -> str:
+    return re.sub(r"[^\n]", " ", m[0])
+
+
+def definitions(text: str) -> tuple[list[re.Match[str]], str]:
+    """The lines of a paragraph that give a target, and the paragraph with those and all code blanked, as long as before."""
+    found = []
+    start = 0
+    m = DEFINITION.match(text)
+    while m:  # those at the top come before any code, so a backtick in them starts none
+        found.append(m)
+        start = m.end() + 1
+        m = DEFINITION.match(text, start)
+    shown = re.sub(r"[^\n]", " ", text[:start]) + HIDDEN.sub(lambda m: blank(m) if m[1] else "xx", text[start:])
+    while start < len(text):
+        m = DEFINITION.match(text, start)
+        if m and shown[m.start(1) - 1] == "[":
+            found.append(m)
+            shown = shown[:start] + blank(m) + shown[m.end():]
+            start = m.end() + 1
+        else:
+            start = text.find("\n", start) + 1 or len(text)
+    return found, shown
+
+
+def uses(text: str, shown: str) -> Iterator[tuple[int, str]]:
+    """The names that a paragraph uses, as in `[the guide][name]` and `[name][]`: where the bracket before each is, and the name.
+
+    `shown` is the same text without what stands in code."""
+    inline = {m.start() for m in INLINE.finditer(shown)}
+    shown = INLINE.sub(lambda m: "]" + blank(m)[1:], shown)
+    shown = ADDRESS.sub(blank, shown)
+    opening: list[int] = []
+    done = 0
+    for bracket in re.finditer(r"[\[\]]", shown):
+        here = bracket.start()
+        if here < done:
+            continue
+        if bracket[0] == "[":
+            opening.append(here)
+            continue
+        if not opening:
+            continue
+        start = opening.pop()
+        label = LABEL.match(shown, here + 1)
+        # With `(…)` after it, the second pair of brackets is the text of a link of its own.
+        if not label or label.end() - 1 in inline or FOOTNOTE.fullmatch(text[start + 1:here]):
+            continue
+        at, name = (here + 1, text[label.start(1):label.end(1)]) if label[1] else (start, text[start + 1:here])
+        if name.strip() and NAME.fullmatch(name) and not FOOTNOTE.fullmatch(name):
+            yield at, name
+            done = label.end()
+
+
 def find(text: str) -> Iterator[tuple[int, str]]:
-    """The links and images in a text: the number of the line, and the link as it is written."""
-    for number, line in without_fences(text):
+    """The links and images in a text: the number of the line, and the link as it is written.
+
+    A target that stands on a line of its own is one too. A name that has none is `Missing`."""
+    lines = list(without_fences(text))
+    found: list[tuple[int, int, str]] = []  # the line, the place in it, and the link
+    for number, line in lines:
         shown = CODE.sub(lambda m: " " * len(m[0]), line)
         for link in INLINE.finditer(shown):
-            yield number, link[1] if link[1] is not None else link[2]
+            found.append((number, link.start(), link[1] if link[1] is not None else link[2]))
+    names = set()
+    used = []
+    for part in paragraphs(lines):
+        if not part:
+            continue
+        # Quote marks are blanked only here: a line in a quote gives no target.
+        given, shown = definitions("\n".join(line for _, line in part))
+        whole = "\n".join(QUOTES.sub(blank, line) for _, line in part)
+        shown = "\n".join(QUOTES.sub(blank, line) for line in shown.split("\n"))
+
+        def place(at: int, whole: str = whole, first: int = part[0][0]) -> tuple[int, int]:
+            return first + whole.count("\n", 0, at), at - whole.rfind("\n", 0, at) - 1
+
+        for m in given:
+            names.add(same(m[1]))
+            group = 3 if m[2] is None else 2
+            found.append((*place(m.start(group)), m[group]))
+        used += [(*place(at), name) for at, name in uses(whole, shown)]
+    for number, column, name in used:
+        if same(name) not in names:
+            found.append((number, column, Missing("[" + re.sub(r"\s*\n\s*", " ", name) + "]")))
+    for number, _, link in sorted(found, key=lambda x: x[:2]):
+        yield number, link
 
 
 def anchor(heading: str, labels: set[str]) -> str:
-    """The anchor that GitHub makes for the text of a heading. `labels` are those of the links that are defined."""
+    """The anchor that GitHub makes for the text of a heading. `labels` are those of the links that are defined, as `same` gives them."""
     literals: list[str] = []
 
     def keep(text: str) -> str:
@@ -139,7 +240,7 @@ def anchor(heading: str, labels: set[str]) -> str:
 
     text = LITERAL.sub(literal, heading.replace("\0", ""))
     text = INLINE.sub("]", IMAGE.sub("", text))
-    text = re.sub(r"\]\[([^\[\]]+)\]", lambda m: "]" if m[1].lower() in labels else m[0], text)
+    text = re.sub(r"\]\[([^\[\]]+)\]", lambda m: "]" if same(m[1]) in labels else m[0], text)
     text = ENTITY.sub(lambda m: keep(html.unescape(m[0])), TAG.sub("", text))
     found = 1
     while found:  # one pair may stand inside another
@@ -168,21 +269,21 @@ def headings(lines: list[tuple[int, str]]) -> Iterator[str]:
         before, last = line, number
 
 
-def paragraphs(lines: list[tuple[int, str]]) -> Iterator[str]:
-    """The numbered lines of a file, with those together that a tag, a comment or code may go over."""
-    together: list[str] = []
+def paragraphs(lines: list[tuple[int, str]]) -> Iterator[list[tuple[int, str]]]:
+    """The numbered lines of a file as they are, with those together that a tag, a comment or code may go over."""
+    together: list[tuple[int, str]] = []
     last = 0
     ended = quoted = False
     for number, line in lines:
         text = QUOTES.sub("", line)
         in_quote = text != line
         if ended or number > last + 1 or NO_TEXT.match(text) or UNDERLINE.fullmatch(text) or (in_quote and not quoted):
-            yield "\n".join(together)
+            yield together
             together = []
-        together.append(text)
+        together.append((number, line))
         ended = not text.strip() or bool(HEADING.match(text) or UNDERLINE.fullmatch(text))
         last, quoted = number, in_quote
-    yield "\n".join(together)
+    yield together
 
 
 def by_hand(text: str) -> Iterator[str]:
@@ -197,7 +298,8 @@ def anchors(text: str) -> set[str]:
     """The anchors in a text: those of its headings, and those written by hand."""
     settings = SETTINGS.match(text)
     lines = list(without_fences(text[settings.end():] if settings else text, comments=False))
-    labels = {m[1].lower() for m in (DEFINITION.match(line) for _, line in lines) if m}
+    parts = ["\n".join(line for _, line in part) for part in paragraphs(lines)]
+    labels = {same(m[1]) for part in parts for m in definitions(part)[0]}
     taken: dict[str, int] = {}  # each anchor of a heading, with the last number that was added to it
     for heading in headings(lines):
         name = first = anchor(heading, labels)
@@ -205,4 +307,5 @@ def anchors(text: str) -> set[str]:
             taken[first] += 1
             name = f"{first}-{taken[first]}"
         taken[name] = 0
-    return {*taken, *(name for part in paragraphs(lines) for name in by_hand(part))}
+    return {*taken, *(name for part in parts
+                      for name in by_hand("\n".join(QUOTES.sub("", line) for line in part.split("\n"))))}

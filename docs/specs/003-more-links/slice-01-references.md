@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 tests: acceptance/test_003_01.py
 ---
 
@@ -19,3 +19,10 @@ Markdown can keep a target apart from the text: `[the guide][guide]` in a senten
 6. In code, nothing of this is looked at: `` `a[0][1]` `` and what stands between fences.
 
 Which rare forms are left out on purpose: [ADR-0009](../../decisions/adr-0009-what-of-markdown-is-read.md).
+
+## Notes
+
+- `find` in `mdlinks/links.py` also gives the targets on lines of their own, and a `Missing` for each name without one. Whoever corrects links (003-02)
+  has to change such a line too, and leave a `Missing` alone.
+- Names are looked for in whole paragraphs, since a name or code may go over two lines. Links with `(…)` are still read line by line.
+- What stands in an HTML comment is looked at, as for other links.
