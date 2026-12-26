@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 import re
 import stat
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
 from typing import NamedTuple, Optional
@@ -69,8 +69,6 @@ def check_link(folder: Path, path: str, line: int, link: str, anchors_of: Callab
     """What is wrong with one link in the file `path`, or None."""
     if isinstance(link, NoReference):
         return Problem(path, line, link, "no such reference")
-    if SCHEME.match(link):
-        return None
     name, _, fragment = link.partition("#")  # split first: %23 is a # in the name
     target, fragment = unquote(name), unquote(fragment)
     if not target:
@@ -95,22 +93,29 @@ def check_link(folder: Path, path: str, line: int, link: str, anchors_of: Callab
     return None if fragment in found else Problem(path, line, link, "no such heading")
 
 
-def check_file(folder: Path, path: str, anchors_of: Callable[[Path], set[str]]) -> Iterator[Problem]:
+def is_checked(link: str) -> bool:
+    """Whether mdlinks looks at a link: not at one with a scheme (ADR-0005)."""
+    return isinstance(link, NoReference) or not SCHEME.match(link)
+
+
+def check_file(folder: Path, path: str, anchors_of: Callable[[Path], set[str]]) -> tuple[int, list[Problem]]:
+    """How many links of a file are checked, and what is wrong with the file or with them."""
     try:
         text = read(folder / path)
     except Unreadable as e:
-        yield Problem(path, None, None, str(e), unknown=True)
-        return
-    for line, link in find(text):
-        problem = check_link(folder, path, line, link, anchors_of)
-        if problem:
-            yield problem
+        return 0, [Problem(path, None, None, str(e), unknown=True)]
+    links = [(line, link) for line, link in find(text) if is_checked(link)]
+    problems = (check_link(folder, path, line, link, anchors_of) for line, link in links)
+    return len(links), [p for p in problems if p]
 
 
-def check(folder: Path) -> tuple[int, list[Problem]]:
-    """How many Markdown files there are in a folder, and what is wrong with them, sorted by file."""
+def check(folder: Path) -> tuple[int, int, list[Problem]]:
+    """How many Markdown files and checked links there are in a folder, and what is wrong with them, sorted by file."""
     files, problems = markdown_files(folder)
     anchors_of = lru_cache(maxsize=None)(lambda file: anchors(read(file)))  # each file is read for them once
+    links = 0
     for path in files:
-        problems += check_file(folder, path, anchors_of)
-    return len(files), sorted(problems, key=lambda p: p.path)
+        count, found = check_file(folder, path, anchors_of)
+        links += count
+        problems += found
+    return len(files), links, sorted(problems, key=lambda p: p.path)
