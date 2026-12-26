@@ -124,3 +124,7 @@ def check(folder: Path) -> tuple[int, int, list[Problem]]:
         links += count
         problems += wrong
     return len(files), links, sorted(problems, key=lambda p: p.path)
+
+
+def broken():
+    return 1
