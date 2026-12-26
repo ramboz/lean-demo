@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 tests: acceptance/test_004_02.py
 needs: [003-01, 004-01]
 ---
@@ -17,3 +17,8 @@ needs: [003-01, 004-01]
 4. With `--json` as well, the line is printed too, and stdout can still be read as the same JSON.
 5. The exit code is the same as without `--summary`.
 6. Without `--summary`, everything is as today.
+
+## Notes
+
+- The line goes to stderr, with and without `--json` (ADR-0007), after stdout is flushed.
+- How the line names what is unknown is a proposed decision, ADR-0011, for the owner to accept or change.
