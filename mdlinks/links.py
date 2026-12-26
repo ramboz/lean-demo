@@ -8,20 +8,28 @@ FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
 COMMENT = re.compile(r" {0,3}<!--")  # at the start of a line, it may hide the lines that follow
 # The marks of the quotes and list items that a line may start with, once its tabs are spaces. An item may be empty.
 CONTAINERS = re.compile(r"(?: *(?:> ?|(?:[-+*]|[0-9]{1,9}[.)])(?: +|$)))*")
-CODE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
+# Code between backticks, perhaps over lines. A backtick after a backslash opens none.
+CODE = re.compile(r"(?<!`)(?<!(?<!\\)\\)(`+)(?!`)(.+?)(?<!`)\1(?!`)", re.S)
 # What stands in the round brackets: <a file> or a name that may hold a pair of brackets, and perhaps a title.
-INLINE = re.compile(r"""\]\(\s*(?:<([^<>]*)>|((?:[^\s()<>]|\([^\s()<>]*\))+))(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)""")
+INLINE = re.compile(r"""\]\(\s*(?:<([^<>\n]*)>|((?:[^\s()<>]|\([^\s()<>]*\))+))(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)""")
 # A line that gives a target, `[name]: file.md "title"`, perhaps as the start of a list item. A name that starts with ^
 # is a footnote.
 NAMED = re.compile(r"(?: {0,3}(?:[-+*]|[0-9]{1,9}[.)])[ \t]{1,4})* {0,3}\[(?!\^)((?:[^\[\]\\]|\\.)+)\]:(.*)")
+NAME_OPENED = re.compile(r"(?: {0,3}(?:[-+*]|[0-9]{1,9}[.)])[ \t]{1,4})* {0,3}\[(?!\^)(?:[^\[\]\\]|\\.)*")  # not closed
 AFTER_NAME = re.compile(r"""\s*(?:<([^<>]*)>|([^\s<]\S*))(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*""")
 TITLE_OPENED = re.compile(r"""\s*(?:<[^<>]*>|[^\s<]\S*)\s+(?:"[^"]*|'[^']*|\([^()]*)""")  # and not closed
 # A blank line, or the start of a heading, quote or list item: a title can't run on into it.
 NEW_BLOCK = re.compile(r"\s*$| {0,3}(?:#{1,6}(?:\s|$)|>|(?:[-+*]|1[.)])\s)")
+# The marks of quotes and list items at the start of a line, as in CONTAINERS, but with its tabs.
+MARKS = re.compile(r"(?:[ \t]*(?:>[ \t]?|(?:[-+*]|[0-9]{1,9}[.)])(?:[ \t]+|$)))*")
+# A line that is never one text with its neighbours: a heading, a rule, or the line below a heading.
+ALONE = re.compile(r" {0,3}(?:#{1,6}(?:\s|$)|(?:=+|-+|([-*_])(?:[ \t]*\1){2,})[ \t]*$)")
+# The line below the head of a table.
+TABLE = re.compile(r"(?=.*\|)[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$")
 # A web address, on its own or in <>. Its brackets are no part of the text around it.
 ADDRESS = re.compile(r"<[a-z][a-z0-9+.-]+:[^<>\s]*>|https?://(?:[^\s<>\[\]]|\[[^\s\[\]]*\])*", re.I)
 # A bracket, or a character after a backslash. After a ] there may be the name of a target.
-BRACKET = re.compile(r"\\.|\[|\](?:\[((?:[^\[\]\\]|\\.)*)\])?")
+BRACKET = re.compile(r"\\.|\[|\](?:\[((?:[^\[\]\\]|\\.)*)\])?", re.S)
 
 
 class NoReference(str):
@@ -73,36 +81,93 @@ def key(name: str) -> str:
     return " ".join(name.split()).casefold()
 
 
+def blocks(lines: dict[int, str]) -> Iterator[dict[int, str]]:
+    """The lines that are read as one text, such as those of a paragraph, by their numbers.
+
+    There are spaces for the marks of quotes and list items.
+    """
+    block: dict[int, str] = {}
+    last, quotes = 0, 0
+    ended = True  # the line before can't go on
+    listed = table = False
+    for number, line in lines.items():
+        if number != last + 1:
+            ended, table = True, False
+        marks = MARKS.match(line)[0]
+        item = re.search(r"[^\s>]", marks)
+        if item and not ended and not listed and re.match(r"(?!1[.)])[0-9]", marks[item.start():]):
+            marks, item = marks[:item.start()], None  # only a 1 starts a list within a paragraph
+        text = line[len(marks):]
+        if not text.strip():
+            table = False
+        elif TABLE.match(text) and not ended:
+            table = True
+            head = block.popitem()
+            if block:
+                yield block
+            block = dict([head])
+        alone = table or not text.strip() or bool(ALONE.match(text))
+        if ended or alone or item or marks.count(">") > quotes:
+            if block:
+                yield block
+            block, quotes = {}, marks.count(">")
+            listed = bool(item) or listed and (not ended or not line.strip() or line[0].isspace())
+        block[number] = " " * len(marks) + text
+        last, ended = number, alone
+    if block:
+        yield block
+
+
+def in_code(lines: dict[int, str]) -> set[int]:
+    """The numbers of the lines that stand as a whole in code that began on a line before and ends on one after."""
+    found: set[int] = set()
+    for block in blocks(lines):
+        numbers, text = list(block), "\n".join(block.values())
+        for code in CODE.finditer(text):
+            first = text.count("\n", 0, code.start())
+            found.update(numbers[first + 1:first + code[0].count("\n")])
+    return found
+
+
 def definitions(lines: dict[int, str]) -> tuple[dict[int, tuple[str, str]], set[int]]:
     """The lines that give a target: by their number, the name and the target.
 
-    With them, the numbers of the further lines that their titles run onto.
+    With them, the numbers of the further lines that they run onto.
     """
     found: dict[int, tuple[str, str]] = {}
-    titles: set[int] = set()
+    further: set[int] = set()
+
+    def goes_on(number: int) -> bool:
+        return not NEW_BLOCK.match(lines.get(number + 1, ""))
+
     for number, line in lines.items():
-        named = NAMED.fullmatch(line)
-        if number in titles or not named or not named[1].strip():
+        if number in further:
             continue
-        rest, last = named[2], number
+        last = number
+        while NAME_OPENED.fullmatch(line) and goes_on(last):
+            last += 1
+            line += "\n" + lines[last]
+        named = NAMED.fullmatch(line)
+        if not named or not named[1].strip():
+            continue
+        rest = named[2]
         if not rest.strip():  # the target may be on the next line
             last += 1
             rest = lines.get(last, "")
-        first = last
-        while TITLE_OPENED.fullmatch(rest) and not NEW_BLOCK.match(lines.get(last + 1, "")):
+        while TITLE_OPENED.fullmatch(rest) and goes_on(last):
             last += 1
             rest += "\n" + lines[last]
         target = AFTER_NAME.fullmatch(rest)
         if target:
             found[number] = named[1], target[1] if target[1] is not None else target[2]
-            titles.update(range(first + 1, last + 1))
-    return found, titles
+            further.update(range(number + 1, last + 1))
+    return found, further
 
 
-def uses(line: str, shown: str) -> Iterator[tuple[int, int, str]]:
-    """The places `[text][name]` and `[name][]` of a line: where each starts and ends, and the name.
+def uses(text: str, shown: str) -> Iterator[tuple[int, int, str]]:
+    """The places `[text][name]` and `[name][]` of a text: where the first ] and the last ] are, and the name.
 
-    `shown` is the line with spaces for what is not text, at the same places.
+    `shown` is the text with spaces for what is not text, at the same places.
     """
     opened: list[int | None] = []  # where each open [ is, or None for one after a backslash
     for bracket in BRACKET.finditer(shown):
@@ -111,14 +176,13 @@ def uses(line: str, shown: str) -> Iterator[tuple[int, int, str]]:
         elif bracket[0] == "\\[":
             opened.append(None)
         elif bracket[0][0] == "]":
-            # Without a [ on this line, the text began on a line before.
-            start = opened.pop() if opened else -1
+            start = opened.pop() if opened else None
             if start is None or bracket[1] is None:
                 continue
-            text = line[start + 1:bracket.start()] if start >= 0 else ""
-            if text.startswith("^") and line[start - 1:start] != "!":  # a footnote, then ordinary text
+            before = text[start + 1:bracket.start()]
+            if before.startswith("^") and text[start - 1:start] != "!":  # a footnote, then ordinary text
                 continue
-            name = line[bracket.start(1):bracket.end(1)] if bracket[1] else text
+            name = text[bracket.start(1):bracket.end(1)] if bracket[1] else before
             if name.strip() and not name.startswith("^"):
                 yield bracket.start(), bracket.end() - 1, name
 
@@ -130,26 +194,26 @@ def blank(m: re.Match) -> str:
 def find(text: str) -> Iterator[tuple[int, str]]:
     """The links and images in a text: the number of the line, and the link as it is written.
 
-    A name that no line gives a target for comes as a `NoReference`, in brackets.
+    A link over several lines has the number of the line where its text ends. A name that no line gives
+    a target for comes as a `NoReference`, in brackets and on one line.
     """
     lines = dict(without_fences(text))
-    named, titles = definitions(lines)
+    code = in_code(lines)
+    named, further = definitions({number: line for number, line in lines.items() if number not in code})
     names = {key(name) for name, _ in named.values()}
-    for number, line in lines.items():
-        if number in named:
-            yield number, named[number][1]
-            continue
-        if number in titles:
-            continue
-        shown = CODE.sub(blank, line)
-        # The inline links, by where their ] is.
-        inline = {m.start(): m[1] if m[1] is not None else m[2] for m in INLINE.finditer(shown)}
-        missing: list[tuple[int, str]] = []
+    found = [(number, link) for number, (_, link) in named.items()]
+    for block in blocks({n: line for n, line in lines.items() if n not in named and n not in further}):
+        numbers, written = list(block), "\n".join(block.values())
+        shown = CODE.sub(blank, written)
+        # The links, by where the ] after their text is. First the inline ones.
+        links = {m.start(): m[1] if m[1] is not None else m[2] for m in INLINE.finditer(shown)}
         text_only = ADDRESS.sub(blank, INLINE.sub(lambda m: "]" + " " * (len(m[0]) - 1), shown))
-        for at, end, name in uses(line, text_only):
+        missing: dict[int, str] = {}
+        for at, end, name in uses(written, text_only):
             if key(name) in names:
-                inline.pop(end, None)  # `[a][name](x)` uses the name, and (x) is text
-            elif end not in inline:  # else `[a][name](x)` is [a] as text, then a link
-                missing.append((at, NoReference(f"[{name}]")))
-        for _, link in sorted([*inline.items(), *missing], key=lambda f: f[0]):
-            yield number, link
+                links.pop(end, None)  # `[a][name](x)` uses the name, and (x) is text
+            elif end not in links:  # else `[a][name](x)` is [a] as text, then a link
+                missing[at] = NoReference("[" + re.sub(r"\s*\n\s*", " ", name) + "]")
+        links.update(missing)
+        found += [(numbers[written.count("\n", 0, at)], links[at]) for at in sorted(links)]
+    yield from sorted(found, key=lambda f: f[0])

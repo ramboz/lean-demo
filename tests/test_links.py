@@ -101,3 +101,53 @@ def test_a_title_that_runs_onto_more_lines(definition):
 @pytest.mark.parametrize("rest", ['\n\nguide"', '\n# guide"', '\n- guide"', '\n```\n```\nguide"', '\nsay "guide"', ""])
 def test_a_title_that_does_not_end(rest):
     assert found(f'[see][a]\n[a]: x.md "The{rest}') == [(1, "[a]", True)]
+
+
+@pytest.mark.parametrize("text, line, name", [
+    ("see [the long\nguide][]", 2, "[the long guide]"),
+    ("[x][no\npe]", 1, "[no pe]"),
+    ("![x][no\n   pe]", 1, "[no pe]"),
+    ("> see [the long\n> guide][]", 2, "[the long guide]"),
+    ("- see [the long\n  guide][]", 2, "[the long guide]"),
+    ("[very\nvery\nlong][]", 3, "[very very long]"),
+    ("born in\n1984. [the long\nguide][]", 3, "[the long guide]"),
+])
+def test_a_use_that_wraps_onto_the_next_line(text, line, name):
+    assert found(text) == [(line, name, True)]
+    assert found(f"{text}\n\n{name}: x.md") == [(text.count("\n") + 3, "x.md", False)]
+
+
+def test_a_name_that_wraps_is_reported_on_one_line(tmp_path, capsys):
+    (tmp_path / "index.md").write_text("see [the long\nguide][] and [x][no\npe]\n", encoding="utf-8")
+    assert main([str(tmp_path)]) == 1
+    assert capsys.readouterr().out.splitlines() == [
+        "index.md:2: [the long guide]: no such reference", "index.md:2: [no pe]: no such reference"]
+
+
+@pytest.mark.parametrize("between", ["\n\n", "\n- ", "\n# ", "\n> ", "\n---\n", "\n```\n```\n", "\n[a]: #\n"])
+def test_a_use_does_not_run_on_into_another_block(between):
+    for text in (f"[x][no{between}pe]", f"[the{between}guide][]"):
+        assert [f for f in found(text) if f[2]] == []
+
+
+def test_a_name_that_wraps_where_it_gets_its_target():
+    assert found("[x][the guide]\n\n[the\nguide]: x.md") == [(3, "x.md", False)]
+
+
+def test_code_that_wraps():
+    assert found("see `a[0][1]\nb[0][1]\n[c]: c.md\n[d](d.md)` [e](e.md)") == [(4, "e.md", False)]
+
+
+@pytest.mark.parametrize("text", [
+    "a ` here\n\n[b](b.md) `", "- a ` here\n- [b](b.md) `", "1. a `\n2. [b](b.md) `", "# a `\n[b](b.md) `",
+    "a | b\n--|--\n` | c\n[b](b.md) | `", "a \\` here\n[b](b.md) `"])
+def test_a_lone_backtick_hides_no_link_elsewhere(text):
+    assert [link for _, link, _ in found(text)] == ["b.md"]
+
+
+def test_an_inline_link_that_wraps():
+    assert found('[WIP][Setup](setup.md\n"The title") [a\nb](b.md)') == [(1, "setup.md", False), (3, "b.md", False)]
+
+
+def test_a_target_on_the_next_line_is_no_text():
+    assert found('[a]:\nx.md "[b][c]"') == [(1, "x.md", False)]

@@ -15,6 +15,7 @@ It needs Python 3.9 or newer and nothing else. To have a `mdlinks` command, run 
 - It reads every `.md` and `.markdown` file in the folder and the folders below it. Folders whose name starts with a dot, and `node_modules`,
   are left out.
 - It looks at links and images, `[text](file.md)` and `![text](picture.png)`. What stands in code isn't a link.
+  A link may run onto the next line; the line reported is the one where its text ends.
 - It also looks at targets that are kept apart from the text, on a line such as `[guide]: guide.md "The guide"`. Such a line is checked
   wherever it stands, whether or not something uses it. It may start with up to three spaces or be the start of a list item, and its title may
   run onto more lines; one that is indented more, or stands in a quote, is
