@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 tests: acceptance/test_004_02.py
 needs: [003-01, 004-01]
 ---
@@ -17,3 +17,9 @@ needs: [003-01, 004-01]
 4. With `--json` as well, the line is printed too, and stdout can still be read as the same JSON.
 5. The exit code is the same as without `--summary`.
 6. Without `--summary`, everything is as today.
+
+## Notes
+
+- The line goes to stderr, with and without `--json`, as ADR-0007 asks.
+- If something is unknown, `, 1 unknown` is added at the end, as ADR-0004 wants it named apart. It counts the lines that say `unknown`, also those about a
+  whole file or folder. A file that can't be read counts as a file, and its links, which nobody can see, don't count.

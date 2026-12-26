@@ -6,7 +6,7 @@ import functools
 import os
 import re
 import stat
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple, Optional
 from urllib.parse import unquote
@@ -71,8 +71,6 @@ def anchors_in(path: Path) -> set[str]:
 
 def check_link(folder: Path, path: str, line: int, link: str, anchors_of: Anchors) -> Optional[Problem]:
     """What is wrong with one link in the file `path`, or None."""
-    if SCHEME.match(link):
-        return None
     # Decoded after the split, so that %23 is part of the name. Bytes that aren't UTF-8 stay as they are.
     name, _, fragment = link.partition("#")
     target = unquote(name, errors="surrogateescape")
@@ -98,25 +96,31 @@ def check_link(folder: Path, path: str, line: int, link: str, anchors_of: Anchor
     return None if heading in found else Problem(path, line, link, "no such heading")
 
 
-def check_file(folder: Path, path: str, anchors_of: Anchors) -> Iterator[Problem]:
+def check_file(folder: Path, path: str, anchors_of: Anchors) -> tuple[int, list[Problem]]:
+    """How many links there are to check in a file, and what is wrong with it."""
     try:
         text = read(folder / path)
     except Unreadable as e:
-        yield Problem(path, None, None, str(e), unknown=True)
-        return
-    for line, link in find(text):
+        return 0, [Problem(path, None, None, str(e), unknown=True)]
+    links = [(line, link) for line, link in find(text) if not SCHEME.match(link)]
+    problems = []
+    for line, link in links:
         if isinstance(link, Missing):
-            yield Problem(path, line, link, "no such reference")
+            problems.append(Problem(path, line, link, "no such reference"))
             continue
         problem = check_link(folder, path, line, link, anchors_of)
         if problem:
-            yield problem
+            problems.append(problem)
+    return len(links), problems
 
 
-def check(folder: Path) -> tuple[int, list[Problem]]:
-    """How many Markdown files there are in a folder, and what is wrong with them, sorted by file."""
+def check(folder: Path) -> tuple[int, int, list[Problem]]:
+    """How many Markdown files there are in a folder, how many links to check in them, and what is wrong, sorted by file."""
     files, problems = markdown_files(folder)
     anchors_of = functools.lru_cache(maxsize=None)(anchors_in)  # many links may point to one file
+    links = 0
     for path in files:
-        problems += check_file(folder, path, anchors_of)
-    return len(files), sorted(problems, key=lambda p: p.path)
+        count, wrong = check_file(folder, path, anchors_of)
+        links += count
+        problems += wrong
+    return len(files), links, sorted(problems, key=lambda p: p.path)
