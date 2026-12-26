@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 from typing import Optional
@@ -14,6 +15,7 @@ FINE, BROKEN, UNKNOWN = 0, 1, 2
 def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="mdlinks", description="Check the local links in a folder of Markdown files.")
     parser.add_argument("folder", type=Path, help="the folder to check, with the folders below it")
+    parser.add_argument("--json", action="store_true", help="print the results as one JSON array")
     args = parser.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):  # a file's name may have letters that the terminal can't show
         stream.reconfigure(errors="backslashreplace")
@@ -21,8 +23,11 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(f"mdlinks: {args.folder} is not a folder", file=sys.stderr)
         return UNKNOWN
     files, problems = check(args.folder)
-    for problem in problems:
-        print(problem)
+    if args.json:  # escaped to ASCII, so it is the same UTF-8 whatever the terminal is set to
+        print(json.dumps([p.as_dict() for p in problems]))
+    else:
+        for problem in problems:
+            print(problem)
     if any(p.unknown for p in problems):
         return UNKNOWN
     if not files:
