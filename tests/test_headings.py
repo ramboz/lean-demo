@@ -99,3 +99,15 @@ def test_what_is_in_a_fence_of_a_list_item_is_code():
     text = "- ```sh\n  # comment\n  - ```\n      ```\n  [x](gone.md)\n  ```\n[y](there.md)\n"
     assert anchors(text) == set()
     assert list(find(text)) == [(7, "there.md")]
+
+
+def test_repeated_headings_have_a_number():
+    assert anchors("## Usage\n\n## Usage\n\n## Usage\n") == {"usage", "usage-1", "usage-2"}
+
+
+def test_underlined_headings():
+    assert anchors("The guide\n===\n\nInstall it\n---\n\nSome text.\n\n---\n\n- a\n---\nOne\nTwo\n---\n") == {"the-guide", "install-it"}
+
+
+def test_anchors_by_hand():
+    assert anchors('<a id="old-name"></a>\n<a name="Other">x</a> `<a id="code">`\n') == {"old-name", "Other"}

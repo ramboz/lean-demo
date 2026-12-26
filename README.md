@@ -23,8 +23,8 @@ It needs Python 3.9 or newer and nothing else. To have a `mdlinks` command, run 
   `#`. It may be encoded with `%`, and otherwise has to match exactly. `#` alone and `#top` are always fine. For a folder or another kind of file, such
   as `tool.py#L10`, only the file or folder has to be there.
 - A heading is a line that starts with one to six `#` and a space. Its anchor is made as on GitHub: the text as it is shown, in lower case, with only
-  letters, digits, `-` and `_`, and a `-` for each space. `## What's new?` has the anchor `whats-new`. Underlined headings, the numbers of repeated
-  headings and anchors written in HTML are not known yet.
+  letters, digits, `-` and `_`, and a `-` for each space. `## What's new?` has the anchor `whats-new`. A repeated heading has a number: `usage-1`. One
+  line of text with a line of `=` or `-` below it is a heading too, and `<a id="old-name">` gives an anchor by hand.
 
 ## JSON
 

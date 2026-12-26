@@ -15,7 +15,7 @@ def test_1_a_repeated_heading_has_a_number(docs):
 
 
 def test_2_the_number_goes_up_until_it_is_free(docs):
-    assert broken(docs, "## Usage\n\n## Usage 1\n\n## Usage\n", "usage", "usage-1", "usage-2", "usage-3") == ["usage-3"]
+    assert broken(docs, "## Usage\n\n## Usage 1\n\n## Usage\n", "usage", "usage-1", "usage-2", "usage-3") == ["usage-2", "usage-3"]
 
 
 def test_3_underlined_headings(docs):

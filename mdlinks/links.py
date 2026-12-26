@@ -16,6 +16,10 @@ INLINE = re.compile(r"""\]\(\s*(?:<([^<>]*)>|((?:[^\s()<>]|\([^\s()<>]*\))+))(?:
 IMAGE = re.compile(r"!\[[^\[\]]*" + INLINE.pattern)
 HEADING = re.compile(r" {0,3}#{1,6} (.*)")
 DEFINITION = re.compile(r" {0,3}\[([^\[\]]+)\]:")
+# What stands below the text of an underlined heading, and what starts a list or a quote.
+UNDERLINE = re.compile(r" {0,3}(?:=+|-+)\s*")
+BLOCK = re.compile(r" {0,3}(?:>|(?:[-+*]|\d{1,9}[.)])(?:\s|$))")
+BY_HAND = re.compile(r"""<a\s(?:[^<>]*\s)?(?:id|name)\s*=\s*["']([^"']*)["'][^<>]*>""", re.I)
 # What is shown as it stands: a character after a backslash, code, and an address in angle brackets.
 LITERAL = re.compile(r"\\([!-/:-@\[-`{-~])|(?<!`)(`+)(?!`)(.+?)(?<!`)\2(?!`)|<([a-z][a-z0-9+.-]+:[^\s<>]*)>", re.I)
 TAG = re.compile(r"<!--.*?-->|</?[a-z][a-z0-9-]*(?:\s[^<>]*)?/?>", re.I)
@@ -82,10 +86,36 @@ def anchor(heading: str, labels: set[str]) -> str:
     return "".join(kept).replace(" ", "-")
 
 
+def headings(text: str) -> Iterator[str]:
+    """The text of each heading, in the order of the file."""
+    last, fresh, seen = "", True, 0  # the only line of text so far, and whether a new one would be the first
+    for number, line in without_fences(text):
+        if number != seen + 1:  # a block of code was between them
+            last, fresh = "", True
+        seen = number
+        if m := HEADING.match(line):
+            # A heading may end in a row of `#`, which isn't part of its text.
+            yield re.sub(r"(?:^|[ \t])#+$", "", m[1].strip()).strip()
+            last, fresh = "", True
+        elif not line.strip() or UNDERLINE.fullmatch(line):
+            if last and line.strip():
+                yield last
+            last, fresh = "", True
+        else:
+            last = line.strip() if fresh and not BLOCK.match(line) else ""
+            fresh = False
+
+
 def anchors(text: str) -> set[str]:
-    """The anchors of the headings in a text."""
+    """What a link can name in a text: its headings, and the anchors that are written by hand."""
     lines = [line for _, line in without_fences(text)]
     labels = {m[1].lower() for m in map(DEFINITION.match, lines) if m}
-    headings = (m[1].strip() for m in map(HEADING.match, lines) if m)
-    # A heading may end in a row of `#`, which isn't part of its text.
-    return {anchor(re.sub(r"(?:^|[ \t])#+$", "", h).strip(), labels) for h in headings}
+    found: set[str] = set()
+    times: dict[str, int] = {}
+    for heading in headings(text):
+        name = anchor(heading, labels)
+        times[name] = times.get(name, -1) + 1
+        found.add(f"{name}-{times[name]}" if times[name] else name)
+    for line in lines:
+        found.update(BY_HAND.findall(CODE.sub("", line)))
+    return found
