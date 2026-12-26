@@ -24,8 +24,11 @@ NAMED = re.compile(MARKS + r"\s*" + LABEL)
 # A line `[name]: target`, perhaps with a title, which may go on below.
 DEFINITION = re.compile(
     MARKS + r" {0,3}" + LABEL + r"[ \t]*(?:<([^<>]*)>|([^\s<]\S*))"
-    r"""(?:[ \t]+(?:"[^"]*(?:"|$)|'[^']*(?:'|$)|\([^()]*(?:\)|$)))?\s*$""")
+    r"""(?:[ \t]+(?:"(?:\\.|[^"\\])*(?:\\?$|")|'(?:\\.|[^'\\])*(?:\\?$|')|\((?:\\.|[^()\\])*(?:\\?$|\))))?\s*$""")
 QUOTE = re.compile(r"(?: {0,3}> ?)*")
+QUOTE_MARK = re.compile(r" {0,3}> ?")
+# A line that is all there is of its block, so that an indented line below it is code.
+CLOSED = re.compile(r" {0,3}(?:#{1,6}(?: |$)|(?:=+|-+) *$|([-*_])(?: *\1){2,} *$)")
 # `[text][name]` or `[text][]`. The text may hold brackets in brackets.
 REFERENCE = re.compile(r"\[((?:[^\[\]]|\[(?:[^\[\]]|\[[^\[\]]*\])*\])*)\]\[([^\[\]]*)\]")
 # Where brackets are not those of a link: after a backslash, in code, in an address.
@@ -38,26 +41,77 @@ ENTITY = re.compile(r"&(?:#\d+|#x[0-9a-f]+|[a-z][a-z0-9]*);", re.I)
 EMPHASIS = re.compile(r"(?<!\w)(_+)(?=[^\s_])(.+?)(?<=[^\s_])\1(?!\w)")
 
 
-def without_fences(text: str) -> Iterator[tuple[int, str]]:
-    """Each line with its number, but for blocks of code between fences."""
+def lines_outside_fences(text: str) -> Iterator[tuple[int, str, bool]]:
+    """Each line but for blocks between fences: its number, the line, and whether it is in an indented block of code."""
     fence = ""
-    column = 0  # where the text of the list item starts that the fence was opened on, or 0
+    quotes = column = 0  # of the open fence: the quote marks before it, and where its list item's text starts
+    items: list[tuple[int, int]] = []  # of the open list items: quote marks, and where the text starts
+    paragraph = 0  # the quote marks of the paragraph that the next line may go on with, plus 1, or 0
     for number, line in enumerate(text.split("\n"), 1):
         wide = line.expandtabs(4)
-        # A block in a list item ends with the item, also if it has no closing fence.
-        if fence and wide.strip() and wide[:column].strip(" "):
-            fence = ""
         if fence:
-            mark = FENCE.match(wide[column:])
-            if mark and mark[1].startswith(fence) and not mark[2].strip():
-                fence = ""
+            start = 0
+            for _ in range(quotes):
+                mark = QUOTE_MARK.match(wide, start)
+                if not mark:
+                    break
+                start = mark.end()
+            else:
+                rest = wide[start:]
+                # A block in a list item ends with the item, also if it has no closing fence.
+                if not rest.strip() or not rest[:column].strip(" "):
+                    mark = FENCE.match(rest[column:])
+                    if mark and mark[1].startswith(fence) and not mark[2].strip():
+                        fence = ""
+                    continue
+            fence = ""  # the quote or the list item is over
+        start = QUOTE.match(wide).end()
+        depth = wide[:start].count(">")
+        rest = wide[start:]
+        if depth:  # a quote ends the list items that it isn't indented into
+            indent = len(wide) - len(wide.lstrip(" "))
+            items = [(d, c) for d, c in items if d >= depth or c <= indent]
+        if not rest.strip():
+            paragraph = 0
+            yield number, line, False
             continue
-        item = ITEM.match(wide)
-        column = item.end() if item else 0
-        mark = FENCE.match(wide[column:])
+        indent = len(rest) - len(rest.lstrip(" "))
+        goes_on = paragraph > depth
+        base = max((c for d, c in items if d == depth and c <= indent), default=0)
+        if not goes_on and indent >= base + 4:
+            items = [(d, c) for d, c in items if d < depth or (d == depth and c <= indent)]
+            yield number, line, True
+            continue
+        item = ITEM.match(rest)
+        if item or not goes_on:  # else it may be a lazy line, which ends no item
+            items = [(d, c) for d, c in items if d < depth or (d == depth and c <= indent)]
+        content = base
+        if item:
+            content = item.end()
+            items.append((depth, content))
+            quoted = QUOTE.match(rest, content).end()
+            if quoted > content:  # a quote in a list item
+                depth += rest[content:quoted].count(">")
+                rest, content = rest[quoted:], 0
+        mark = FENCE.match(rest[content:])
         if mark and not (mark[1][0] == "`" and "`" in mark[2]):
-            fence = mark[1]
+            fence, quotes, column = mark[1], depth, content
+            paragraph = 0
         else:
+            paragraph = 0 if CLOSED.match(rest[content:]) else depth + 1
+            yield number, line, False
+
+
+def without_fences(text: str) -> Iterator[tuple[int, str]]:
+    """Each line with its number, but for blocks of code between fences."""
+    for number, line, _ in lines_outside_fences(text):
+        yield number, line
+
+
+def without_code(text: str) -> Iterator[tuple[int, str]]:
+    """Each line with its number, but for blocks of code, fenced or indented."""
+    for number, line, code in lines_outside_fences(text):
+        if not code:
             yield number, line
 
 
@@ -98,7 +152,7 @@ def find(text: str) -> Iterator[tuple[int, str]]:
 def blocks(text: str) -> Iterator[list[tuple[int, int, str]]]:
     """The runs of lines that a link may be spread over. Of each line: number, width of the quote marks, the rest."""
     block: list[tuple[int, int, str]] = []
-    for number, line in without_fences(text):
+    for number, line in without_code(text):
         start = QUOTE.match(line).end()
         rest = line[start:]
         # A line with a target holds no links, but other text after `[name]:` may.
@@ -124,7 +178,7 @@ def uses(shown: str, start: int = 0, end: Optional[int] = None) -> Iterator[re.M
 
 def references(text: str) -> Iterator[tuple[int, int, str]]:
     """The names that are used without a line with a target: line, place in it, and the name as it is written."""
-    defined = names([line for _, line in without_fences(text)])
+    defined = names([line for _, line in without_code(text)])
     for block in blocks(text):
         joined = "\n".join(line for _, _, line in block)
         # Both keep every character in its place.

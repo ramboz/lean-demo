@@ -65,3 +65,47 @@ def test_nothing_to_report(run, text):
 def test_in_the_order_of_the_line(run):
     assert run("[a][no] [b](gone.md) [c][nix]") == [
         "index.md:1: [no]: no such reference", "index.md:1: gone.md: no such file", "index.md:1: [nix]: no such reference"]
+
+
+@pytest.mark.parametrize("text", [
+    "> ~~~\n> a[0][1]\n> ~~~",
+    "> ```\n> x\n>\n> a[0][1]\n> ```",
+    "> > ~~~\n> > a[0][1]\n> > ~~~",
+    "- > ~~~\n  > a[0][1]\n  > ~~~",
+    "1. item\n\n    ~~~\n    a[0][1]\n    ~~~",
+    "Example:\n\n    x = a[0][1]",
+    "Example:\n\n\tx = a[0][1]",
+    "# Example\n    x = a[0][1]",
+    "```\n```\n    x = a[0][1]",
+    "    one\n\n    a[0][1]",
+    "> Example:\n>\n>     a[0][1]",
+    "text\n>     a[0][1]",
+    "- item\n\n      a[0][1]",
+    "- item\n\nText.\n\n    a[0][1]",
+    "- item\n\n> quote\n\n    a[0][1]",
+])
+def test_code_blocks_hold_no_references(run, text):
+    assert run(text) == []
+
+
+@pytest.mark.parametrize("text, line", [
+    ("> ~~~\n> x\n\n[a][no]", 4),
+    ("> ~~~\n[a][no]", 2),
+    ("Text\n    [a][no]", 2),
+    ("> Text\n    [a][no]", 2),
+    ("- item\n\n    [a][no]", 3),
+    ("- one\n  - two\n\n      [a][no]", 4),
+    ("- item\n\n  > quote\n\n    [a][no]", 5),
+    ("> - item\n>\n>     [a][no]", 3),
+])
+def test_indented_text_that_is_no_code(run, text, line):
+    assert run(text) == [f"index.md:{line}: [no]: no such reference"]
+
+
+def test_a_name_in_an_indented_code_block_gives_no_target(run):
+    assert run("[a][no]\n\n    [no]: guide.md\n") == ["index.md:1: [no]: no such reference"]
+
+
+@pytest.mark.parametrize("title", [r'"say \"hi\""', r"'it\'s'", r"(a \) b)", '"goes on \\'])
+def test_a_title_with_an_escape(run, title):
+    assert run(f"[g]: gone.md {title}\n") == ["index.md:1: gone.md: no such file"]
