@@ -11,4 +11,5 @@ mdlinks checks the local links in a folder of Markdown files. Python 3.9+, stand
 | `docs/decisions/` | decisions that hold for all work |
 
 - Run the tests with `python3 -m pytest`, and `ruff check .`. If there is a `.venv`, use the programs in `.venv/bin`.
+- `servo.json` has the checks that every pull request has to pass, and the owner's files in `owner_files`.
 - New behaviour comes with tests in `tests/`. An option that a user can see is described in `README.md`.

@@ -1,0 +1,18 @@
+name: servo
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+permissions:
+  contents: read
+  statuses: write  # only for the review: servo says so when there is nothing to review
+concurrency:
+  group: servo-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  servo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: ramboz/servo/check@v1-lean
