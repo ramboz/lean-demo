@@ -1,0 +1,47 @@
+# mdlinks
+
+Checks the local links in a folder of Markdown files: is the file that a link points to there?
+
+```
+$ python3 -m mdlinks docs
+guide/install.md:12: ../setup.md: no such file
+index.md:3: guide/intro.md: no such file
+```
+
+It needs Python 3.9 or newer and nothing else. To have a `mdlinks` command, run `python3 -m pip install .` in this folder.
+
+## What it does
+
+- It reads every `.md` and `.markdown` file in the folder and the folders below it. Folders whose name starts with a dot, and `node_modules`,
+  are left out.
+- It looks at links and images, `[text](file.md)` and `![text](picture.png)`. What stands in code isn't a link.
+- A link is followed from the file it stands in. One that starts with `/` is followed from the folder you gave.
+- Links with a scheme, such as `https://…` and `mailto:…`, are not looked at. mdlinks never uses the network.
+- The part after `#` is not looked at yet.
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | Everything was checked, and no link is broken |
+| 1 | Everything was checked, and at least one link is broken |
+| 2 | Something could not be checked |
+
+A file that can't be read is reported as `unknown`:
+
+```
+notes/old.md: unknown: not UTF-8
+```
+
+## About this repository
+
+mdlinks is a real tool, and also the demo of the **lean factory**: small tools that build planned work with nobody present. The first version, the
+[decisions](docs/decisions/) and the plans in `docs/specs/` were written beforehand, with the help of an agent. What comes from branches named `hopper/…` is
+built by hopper's workers with nobody present, checked by servo against the acceptance tests of the plan, and reviewed by another agent.
+
+| Tool | Its job here |
+|---|---|
+| [jig](https://github.com/ramboz/jig/tree/v3-lean) | Guides the session that writes a plan or builds a slice |
+| [servo](https://github.com/ramboz/servo/tree/v1-lean) | Checks and reviews each pull request |
+| [hopper](https://github.com/ramboz/hopper/tree/v0-lean) | Picks the next slice, starts a worker and opens the pull request |
+| [gauge](https://github.com/ramboz/gauge/tree/v1-lean) | Will report what was built and what it cost |

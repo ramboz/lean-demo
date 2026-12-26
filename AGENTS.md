@@ -1,0 +1,14 @@
+# mdlinks: agent guide
+
+mdlinks checks the local links in a folder of Markdown files. Python 3.9+, standard library only. [README.md](README.md) says what it does.
+
+| Where | What |
+|---|---|
+| `mdlinks/` | the code: `links.py` finds links in a text, `check.py` follows them, `cli.py` is the command |
+| `tests/` | the project's own tests |
+| `acceptance/` | the owner's tests, one file per slice. Never change them |
+| `docs/specs/` | the plans, as slices |
+| `docs/decisions/` | decisions that hold for all work |
+
+- Run the tests with `python3 -m pytest`, and `ruff check .`. If there is a `.venv`, use the programs in `.venv/bin`.
+- New behaviour comes with tests in `tests/`. An option that a user can see is described in `README.md`.
