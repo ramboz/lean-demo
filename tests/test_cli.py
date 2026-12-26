@@ -4,6 +4,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from mdlinks.cli import main
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -139,3 +141,29 @@ def test_summary_without_markdown_files_or_folder(tmp_path, capsys):
     assert capsys.readouterr().err.startswith("0 links in 0 files, 0 broken\n")
     assert main(["--summary", str(tmp_path / "no")]) == 2
     assert capsys.readouterr().err == f"mdlinks: {tmp_path / 'no'} is not a folder\n"
+
+
+@pytest.mark.parametrize("options", [["--quiet"], ["--quiet", "--json"]])
+def test_quiet_prints_nothing_on_stdout(tmp_path, capsys, options):
+    (tmp_path / "a.md").write_text("[b](b.md)")
+    assert main([*options, str(tmp_path)]) == 1
+    assert capsys.readouterr() == ("", "")
+
+
+def test_quiet_keeps_the_exit_code(tmp_path, capsys):
+    (tmp_path / "a.md").write_text("[a](a.md)")
+    assert main(["--quiet", str(tmp_path)]) == 0
+    (tmp_path / "old.md").write_bytes(b"\xe9")
+    assert main(["--quiet", str(tmp_path)]) == 2
+    assert capsys.readouterr() == ("", "")
+
+
+def test_quiet_keeps_stderr(tmp_path, capsys):
+    (tmp_path / "a.md").write_text("[b](b.md)")
+    assert main(["--quiet", "--summary", str(tmp_path)]) == 1
+    assert capsys.readouterr() == ("", "1 link in 1 file, 1 broken\n")
+    assert main(["--quiet", str(tmp_path / "no")]) == 2
+    assert capsys.readouterr() == ("", f"mdlinks: {tmp_path / 'no'} is not a folder\n")
+    (tmp_path / "a.md").unlink()
+    assert main(["--quiet", "--json", str(tmp_path)]) == 2
+    assert capsys.readouterr() == ("", f"mdlinks: no Markdown files in {tmp_path}\n")
