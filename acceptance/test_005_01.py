@@ -1,4 +1,4 @@
-"""003-02: Links to a file that has moved are corrected."""
+"""005-01: Links to a file that has moved are corrected."""
 
 
 def test_1_and_2_a_link_to_a_file_that_moved(docs):

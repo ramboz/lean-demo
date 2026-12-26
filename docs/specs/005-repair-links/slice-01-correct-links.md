@@ -1,9 +1,9 @@
 ---
 status: ready
-tests: acceptance/test_003_02.py
+tests: acceptance/test_005_01.py
 ---
 
-# 003-02: Links to a file that has moved are corrected
+# 005-01: Links to a file that has moved are corrected
 
 After `setup.md` has moved to `guide/setup.md`, `mdlinks --fix docs` corrects the links to it.
 

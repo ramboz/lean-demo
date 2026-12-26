@@ -1,10 +1,10 @@
 ---
 status: ready
-tests: acceptance/test_003_03.py
-needs: 003-02
+tests: acceptance/test_005_02.py
+needs: 005-01
 ---
 
-# 003-03: See what would be corrected
+# 005-02: See what would be corrected
 
 `mdlinks --fix --dry-run docs` shows what `--fix` would do.
 

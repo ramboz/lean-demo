@@ -6,6 +6,7 @@ tests: acceptance/test_003_01.py
 # 003-01: Links with the target elsewhere in the file
 
 Markdown can keep a target apart from the text: `[the guide][guide]` in a sentence, and `[guide]: guide.md` on a line of its own.
+Which rare forms are left out on purpose: [ADR-0009](../../decisions/adr-0009-what-of-markdown-is-read.md).
 
 ## Acceptance Criteria
 
